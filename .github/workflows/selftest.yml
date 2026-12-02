@@ -20,8 +20,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .state
-          key: cx-state-${{ github.run_id }}
-          restore-keys: cx-state-
+          key: cx-state2-${{ github.run_id }}
+          restore-keys: cx-state2-
       - run: pip install -r requirements.txt
       - name: selfcheck + status
         env:
