@@ -28,7 +28,7 @@ jobs:
       - name: 仓库里不允许出现会话 / 账号 / 抓包文件
         run: |
           set -e
-          bad=$(git ls-files | grep -Ei 'session\.json|account\.json|\.mitm$|\.apk$|\.dex$|flows' || true)
+          bad=$(git ls-files | grep -Ei 'session\.json|account\.json|\.mitm$|\.apk$|\.dex$|flows|\.state/|session\.enc' || true)
           if [ -n "$bad" ]; then
             echo "以下文件不该进仓库："; echo "$bad"; exit 1
           fi
