@@ -1,4 +1,4 @@
-# 超级爱学习
+# 超级爱实习
 
 超星学习通实习平台（「我的实习」）的自动化工具：**签到 + 日报 / 周报 / 月报 / 总结**，
 全部在 GitHub Actions 上跑，不需要自备服务器。
@@ -75,6 +75,19 @@ GitHub 的 cron 只支持 UTC 且不保证准时，所以：
 
 两个脚本都是幂等的：已签/已交会直接跳过，所以备份触发不会重复提交。
 想改时间就改 cron（记得换算成 UTC），抖动范围用 `--jitter-max` 调。
+
+## 登录态怎么保持
+
+空 Cookie 直接打 `userLogin.do`（只带 puid + 设备指纹）服务端会返回 `cookieStatus: lost`
+——设备指纹本身不是凭据。所以仓库的做法是：
+
+1. 每次运行前从 Actions cache 恢复 `.state/session.enc`（AES-256-GCM 加密，密钥在 `CX_STATE_KEY`）；
+2. 解出来的 Cookie 还在就直接用，**不需要密码登录**；
+3. Cookie 过期了才先用 puid+hddInfo 做静默续期，再不行才用 `CX_UNAME`/`CX_PASSWORD` 登录；
+4. 运行结束重新加密写回缓存，供下一次用。
+
+第一次运行没有缓存时，可以从 Secret `CX_SESSION_B64` 导入一份现成登录态
+（`python tools/pack_session.py` 生成），这样连第一次都不用输密码。
 
 ## 目录
 

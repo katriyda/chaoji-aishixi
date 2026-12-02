@@ -13,7 +13,7 @@ import random
 import sys
 import time
 
-from cx import clockin, config, content, reports
+from cx import clockin, config, content, reports, state
 from cx.session import Jar, alive, ensure_session
 
 
@@ -51,6 +51,7 @@ def main():
     args = ap.parse_args()
 
     day = args.date or _today()
+    state.load()                      # 有加密的登录态缓存就先恢复，省一次密码登录
     jar = Jar.load()
     how = ensure_session(jar)
 
@@ -67,11 +68,13 @@ def main():
 
     if args.cmd == 'status':
         print(json.dumps(cmd_status(jar), ensure_ascii=False, indent=1))
+        state.save()
         return 0
 
     if args.cmd == 'clockin':
         jitter(args.jitter_max)
         res = clockin.run(jar, day, commit=args.commit)
+        state.save()
         print(json.dumps(res, ensure_ascii=False))
         return 0 if res['status'] in ('done', 'already', 'dry') else 1
 
@@ -82,6 +85,7 @@ def main():
         return 0
     print('今天要交：' + ', '.join(reports.NAMES[k] for k in kinds))
     results = reports.run(jar, day, kinds, commit=args.commit)
+    state.save()
     for r in results:
         print(('✅ ' if r['ok'] else '❌ ') + r['msg'])
     return 0 if all(r['ok'] for r in results) else 1

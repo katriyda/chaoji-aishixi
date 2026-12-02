@@ -16,6 +16,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: 恢复登录态缓存
+        uses: actions/cache@v4
+        with:
+          path: .state
+          key: cx-state-${{ github.run_id }}
+          restore-keys: cx-state-
       - run: pip install -r requirements.txt
       - name: selfcheck + status
         env:
@@ -31,6 +37,7 @@ jobs:
           CX_HDDINFO: ${{ secrets.CX_HDDINFO }}
           CX_COOKIE_ORDER: ${{ secrets.CX_COOKIE_ORDER }}
           CX_CONTENT_KEY: ${{ secrets.CX_CONTENT_KEY }}
+          CX_STATE_KEY: ${{ secrets.CX_STATE_KEY }}
           CX_CONTENT_B64: ${{ secrets.CX_CONTENT_B64 }}
         run: |
           python cli.py selfcheck

@@ -36,6 +36,7 @@ INF_ENC_KEY = os.environ.get('CX_INF_ENC_KEY', '')
 # ---- 正文库 ----
 CONTENT_B64 = os.environ.get('CX_CONTENT_B64', '')      # gzip+base64 明文库（可选，优先）
 CONTENT_KEY = os.environ.get('CX_CONTENT_KEY', '')      # 解 content/library.enc.json 的 AES-256 密钥
+STATE_KEY = os.environ.get('CX_STATE_KEY', '')          # 登录态缓存密钥（可省略，默认复用 CONTENT_KEY）
 
 # ---- 浏览器 ----
 CHROME = os.environ.get('CX_CHROME', '')
