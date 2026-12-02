@@ -74,7 +74,6 @@ jobs:
           MODE: ${{ github.event_name == 'schedule' && 'commit' || inputs.mode }}
           KIND: ${{ github.event_name == 'schedule' && 'auto' || inputs.kind }}
           JITTER: ${{ github.event_name == 'schedule' && '1800' || inputs.jitter_max }}
-          CX_CHROME: ${{ env.CX_CHROME }}
         run: |
           CHROME_BIN=$(find ~/.cache/ms-playwright -name chrome -type f -path '*chrome-linux*' | head -1)
           echo "CX_CHROME=$CHROME_BIN" >> "$GITHUB_ENV"
