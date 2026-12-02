@@ -69,25 +69,36 @@ def offset_lnglat(lnglat, max_meters):
     return f'{lng + dlng:.8f},{lat + dlat:.8f}'
 
 
+def _distance_m(a, b):
+    """两点距离（米），a/b 形如 "lng,lat"。"""
+    (x1, y1), (x2, y2) = [tuple(float(v) for v in p.split(',')) for p in (a, b)]
+    dy = (y1 - y2) * 111320.0
+    dx = (x1 - x2) * 111320.0 * max(math.cos(math.radians((y1 + y2) / 2)), 0.2)
+    return int(math.hypot(dx, dy))
+
+
 def submit_clockin(jar, plan, cur):
-    lnglat = plan.get('location') or ''
-    if not lnglat or ',' not in lnglat:
+    plan_point = (plan.get('location') or '').strip()
+    if not plan_point or ',' not in plan_point:
         raise SystemExit('签到页里没有考勤点坐标，无法提交（可能不是本人档案或计划已结束）')
-    lnglat = offset_lnglat(lnglat, config.LOC_JITTER_M)
-    params = {'salt': plan.get('salt') or '', 'inir': '0', 'geolocation': lnglat,
-              'changeLocation': lnglat, 'addrId': str(plan.get('addrId') or '')}
+    # 模拟"当前定位"：在考勤点附近随机偏移几十米，跟真机 GPS 抖动一样
+    here = offset_lnglat(plan_point, config.LOC_JITTER_M)
+    offset_m = _distance_m(plan_point, here)
+    allow = int(plan.get('allowOffset') or 2000)
+    params = {'salt': plan.get('salt') or '', 'inir': '0' if offset_m <= allow else '1',
+              'geolocation': here, 'changeLocation': plan_point, 'addrId': str(plan.get('addrId') or '')}
     body = {
-        'isOnTimeSign': 0, 'cfaid': '', 'mockData': '',
+        'isOnTimeSign': 0, 'cfaid': '', 'mockData': '{"strategy":0,"probability":-1}',
         'id': str(cur.get('id') or 0), 'type': 0,
         'recruitId': str(cur.get('recruitId') or ''),
         'pcid': str(cur.get('pcid') or config.PLAN),
         'pcmajorid': str(cur.get('pcmajorid') or ''),
         'address': plan.get('workAddress') or '', 'remark': '', 'workStart': '', 'workEnd': '',
-        'images': '', 'allowOffset': str(plan.get('allowOffset') or 2000), 'offset': '0', 'offduty': '0',
+        'images': '', 'allowOffset': str(allow), 'offset': str(offset_m), 'offduty': '0',
         'statusName': '签到', 'shouldSignAddress': plan.get('workAddress') or '',
     }
     url = f'{CP}/clockin-user/stu/addclockinOnceInDay/{cur.get("cxid") or config.PUID}?' + urllib.parse.urlencode(params)
-    lng, lat = lnglat.split(',')
+    lat, lng = here.split(',')[1], here.split(',')[0]
     for _ in range(random.randint(2, 4)):                      # 真机会先看距离
         sx(f'{CP}/clockin-user/get/distance?lat1={lat}&lng1={lng}&lat2={lat}&lng2={lng}', jar)
         time.sleep(random.uniform(0.6, 1.4))
