@@ -1,0 +1,99 @@
+# 超级爱学习
+
+超星学习通实习平台（「我的实习」）的自动化工具：**签到 + 日报 / 周报 / 月报 / 总结**，
+全部在 GitHub Actions 上跑，不需要自备服务器。
+
+> 只用于自己的账号。它替你点按钮，但**写什么内容、是否提交，责任在你**——
+> 实习记录属于学业材料，学校通常要求如实填写。作者不对使用后果负责。
+
+## 能做什么
+
+| 功能 | 触发 | 说明 |
+| --- | --- | --- |
+| 签到 | 每天上午（默认 08:00，抖动 ±20 分钟） | 按真机 H5 节奏：先轮询距离再提交，已签则跳过 |
+| 日报 | 每天傍晚（默认 17:45，抖动 ±30 分钟） | 正文按日期从正文库取 |
+| 周报 | 周期最后一天（或其后 3 天补交窗口） | 按周批次自动定位篇次 |
+| 月报 | 周期最后一天（或其后 3 天补交窗口） | 同上 |
+| 总结 | 实习结束日 | 一次 |
+
+报告提交走的是平台真实的表单页：脚本在 Actions 里启动一个 headless Chromium，
+由页面自己算字段加密、带上预填参数提交，因此和人工点提交没有差别。
+
+## 快速开始
+
+1. **Fork / clone 本仓库**（建议先 fork 成自己的，再按需改）。
+2. 在 `Settings → Secrets and variables → Actions` 里添加下表的 **Secrets**。
+3. 添加仓库 **Variable** `CX_ARMED = 1`（这是总开关：没有它，定时任务不会真跑）。
+4. 到 `Actions` 页手动跑一次 **自检**，确认 `session: alive`、`content_days` 正常。
+5. 手动跑 **报告（下班后）**，`mode` 选 `dry`：它只填表并拦截提交，不会打扰服务端。
+6. 确认无误后保持 `CX_ARMED=1`，定时任务按 cron 自动执行。
+
+## 需要的 Secrets
+
+| Secret | 必填 | 说明 |
+| --- | --- | --- |
+| `CX_UNAME` | ✅ | 账号（学号/手机号） |
+| `CX_PASSWORD` | ✅ | 密码 |
+| `CX_FID` | ✅ | 机构 id（登录页可见，形如 32223） |
+| `CX_PLAN` | ✅ | 实习计划 id（从实习页地址取） |
+| `CX_PUID` | ✅ | 用户 puid |
+| `CX_PLAN_USER` | ✅ | 计划内档案 id（planUserId） |
+| `CX_CONTENT_KEY` | ✅ | 解密 `content/library.enc.json` 的 AES-256 密钥（见下） |
+| `CX_UA_WEBVIEW` | 建议 | WebView 的 User-Agent（不带就用通用 Android UA） |
+| `CX_UA_DALVIK` | 可选 | App 原生请求 UA |
+| `CX_HDDINFO` | 建议 | 设备指纹，用于免密续期 |
+| `CX_COOKIE_ORDER` | 可选 | 真机 Cookie 发送顺序（逗号分隔） |
+| `CX_INF_ENC_TOKEN` / `CX_INF_ENC_KEY` | 可选 | App 原生接口签名密钥 |
+| `CX_CONTENT_B64` | 可选 | 若不想在仓库里放任何密文：gzip+base64 的正文库明文 |
+| `CX_SESSION_B64` | 建议 | 本机 `session.json` 的 base64（`python tools/pack_session.py`），让 CI 直接带登录态启动 |
+
+## 正文库：仓库里只有密文
+
+`content/library.enc.json` 是 AES-256-GCM 的密文，密钥在 `CX_CONTENT_KEY`，
+所以正文（含单位、工作内容）不会以明文出现在公开仓库里。
+
+自己准备正文库：
+
+```bash
+# 明文结构：{"days": {"2026-11-27": {"experience": "...", "report": "..."}},
+#            "extra": {"week": {"1": {...}}, "month": {"1": {...}}, "summary": {"content": "..."}}}
+export CX_CONTENT_KEY=$(python tools/pack_content.py --days my_days.json --extra my_extra.json)
+# 第一条输出是密钥 -> 存进 Secret CX_CONTENT_KEY；content/library.enc.json 可以直接提交
+
+# 完全不想在仓库放密文的话：
+python tools/pack_content.py --days my_days.json --extra my_extra.json --b64   # 输出给 CX_CONTENT_B64
+```
+
+没有正文库也能跑：会回落到 `content/templates.json` 里的通用模板（明显是占位文案，建议替换）。
+
+## 定时与随机化
+
+GitHub 的 cron 只支持 UTC 且不保证准时，所以：
+
+- `clockin.yml`：`0 0 * * *`（08:00 CST）主触发，`45 0 * * *` 备份；脚本内再随机等 0–20 分钟。
+- `reports.yml`：`45 9 * * *`（17:45 CST）主触发，`30 10 * * *` 备份；脚本内随机等 0–30 分钟。
+
+两个脚本都是幂等的：已签/已交会直接跳过，所以备份触发不会重复提交。
+想改时间就改 cron（记得换算成 UTC），抖动范围用 `--jitter-max` 调。
+
+## 目录
+
+```
+cx/            核心库（会话、签名、签到、报告、正文、浏览器桥）
+assets/        在 Chromium 里填表并提交的脚本
+content/       正文库（密文）+ 通用模板
+cli.py         命令行入口
+tools/         打包正文库的工具
+.github/       三个工作流：签到 / 报告 / 安全
+```
+
+## 风险提示
+
+- Actions 的出口 IP 在海外，登录和签到会显示异地；平台的考勤点比对、风控策略都可能因此有反应。
+- 每次运行都会重新登录，频繁的新 IP 登录有可能触发验证码或临时限制。
+- 请务必让正文内容与你实际做的事情相符；虚构实习记录在多数学校属于学术不端。
+- 出问题请先看 Actions 日志和自动开的 issue；把 `CX_ARMED` 删掉就能随时停。
+
+## License
+
+MIT

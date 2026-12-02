@@ -1,0 +1,10 @@
+# 已知且有意公开的内容，避免误报
+[allowlist]
+description = "App 常量与加密正文库"
+paths = [
+  '''content/library\.enc\.json''',
+]
+regexes = [
+  # 学习通 App 自带的 AES 密钥常量（登录用，非个人凭据）
+  '''z4ok6lu\^oWp4_AES''',
+]

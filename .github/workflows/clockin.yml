@@ -1,0 +1,72 @@
+name: 签到（上午）
+
+# 上班时段自动签到。两个时点互为备份，脚本本身幂等（已签就直接退出）。
+# 时间带随机抖动：--jitter-max 让实际执行在 cron 之后 0~N 秒内随机开始。
+on:
+  schedule:
+    - cron: '0 0 * * *'    # 08:00 (Asia/Shanghai) 主触发
+    - cron: '45 0 * * *'   # 08:45 备份触发
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry=只看状态，commit=真签到'
+        default: 'dry'
+        type: choice
+        options: [dry, commit]
+      jitter_max:
+        description: '随机等待上限（秒）'
+        default: '600'
+
+concurrency:
+  group: cx-clockin
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  clockin:
+    if: github.event_name != 'schedule' || vars.CX_ARMED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 签到
+        env:
+          CX_SESSION_B64: ${{ secrets.CX_SESSION_B64 }}
+          CX_UNAME: ${{ secrets.CX_UNAME }}
+          CX_PASSWORD: ${{ secrets.CX_PASSWORD }}
+          CX_FID: ${{ secrets.CX_FID }}
+          CX_PUID: ${{ secrets.CX_PUID }}
+          CX_PLAN: ${{ secrets.CX_PLAN }}
+          CX_PLAN_USER: ${{ secrets.CX_PLAN_USER }}
+          CX_UA_WEBVIEW: ${{ secrets.CX_UA_WEBVIEW }}
+          CX_UA_DALVIK: ${{ secrets.CX_UA_DALVIK }}
+          CX_HDDINFO: ${{ secrets.CX_HDDINFO }}
+          CX_COOKIE_ORDER: ${{ secrets.CX_COOKIE_ORDER }}
+          MODE: ${{ github.event_name == 'schedule' && 'commit' || inputs.mode }}
+          JITTER: ${{ github.event_name == 'schedule' && '1200' || inputs.jitter_max }}
+        run: |
+          if [ "$MODE" = "commit" ]; then FLAG=--commit; else FLAG=; fi
+          python cli.py clockin $FLAG --jitter-max "$JITTER"
+
+      - name: 失败时开 issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = `[签到失败] ${new Date().toISOString().slice(0, 10)}`;
+            const body = `工作流：${context.workflow}\n运行：${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'cx-failure' });
+            if (!open.data.some((i) => i.title === title)) {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ['cx-failure'] });
+            }

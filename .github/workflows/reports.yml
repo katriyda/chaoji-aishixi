@@ -1,0 +1,95 @@
+name: 报告（下班后）
+
+# 每天交日报；周期最后一天（或补交窗口内）交周报/月报；实习结束日交总结。
+# 具体交哪些由 cx/reports.py 的 due_kinds() 判断，脚本幂等：已交就跳过。
+on:
+  schedule:
+    - cron: '45 9 * * *'    # 17:45 (Asia/Shanghai) 主触发，抖动后落在 17:45~18:15
+    - cron: '30 10 * * *'   # 18:30 备份触发
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry=填表但不提交，commit=真提交'
+        default: 'dry'
+        type: choice
+        options: [dry, commit]
+      kind:
+        description: 'auto=按周期判断，或指定 day/week/month/summary'
+        default: 'auto'
+      jitter_max:
+        description: '随机等待上限（秒）'
+        default: '900'
+
+concurrency:
+  group: cx-reports
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  reports:
+    if: github.event_name != 'schedule' || vars.CX_ARMED == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 缓存 chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-chromium-${{ runner.os }}-${{ hashFiles('assets/browser_fill.mjs') }}
+
+      - name: 安装 chromium
+        run: npx --yes playwright@1.49.1 install --with-deps chromium
+
+      - name: 安装 Python 依赖
+        run: pip install -r requirements.txt
+
+      - name: 提交报告
+        env:
+          CX_SESSION_B64: ${{ secrets.CX_SESSION_B64 }}
+          CX_UNAME: ${{ secrets.CX_UNAME }}
+          CX_PASSWORD: ${{ secrets.CX_PASSWORD }}
+          CX_FID: ${{ secrets.CX_FID }}
+          CX_PUID: ${{ secrets.CX_PUID }}
+          CX_PLAN: ${{ secrets.CX_PLAN }}
+          CX_PLAN_USER: ${{ secrets.CX_PLAN_USER }}
+          CX_UA_WEBVIEW: ${{ secrets.CX_UA_WEBVIEW }}
+          CX_UA_DALVIK: ${{ secrets.CX_UA_DALVIK }}
+          CX_HDDINFO: ${{ secrets.CX_HDDINFO }}
+          CX_COOKIE_ORDER: ${{ secrets.CX_COOKIE_ORDER }}
+          CX_CONTENT_KEY: ${{ secrets.CX_CONTENT_KEY }}
+          CX_CONTENT_B64: ${{ secrets.CX_CONTENT_B64 }}
+          MODE: ${{ github.event_name == 'schedule' && 'commit' || inputs.mode }}
+          KIND: ${{ github.event_name == 'schedule' && 'auto' || inputs.kind }}
+          JITTER: ${{ github.event_name == 'schedule' && '1800' || inputs.jitter_max }}
+          CX_CHROME: ${{ env.CX_CHROME }}
+        run: |
+          CHROME_BIN=$(find ~/.cache/ms-playwright -name chrome -type f -path '*chrome-linux*' | head -1)
+          echo "CX_CHROME=$CHROME_BIN" >> "$GITHUB_ENV"
+          export CX_CHROME="$CHROME_BIN"
+          if [ "$MODE" = "commit" ]; then FLAG=--commit; else FLAG=; fi
+          python cli.py reports $FLAG --kind "$KIND" --jitter-max "$JITTER"
+
+      - name: 失败时开 issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = `[报告失败] ${new Date().toISOString().slice(0, 10)}`;
+            const body = `工作流：${context.workflow}\n运行：${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'cx-failure' });
+            if (!open.data.some((i) => i.title === title)) {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ['cx-failure'] });
+            }

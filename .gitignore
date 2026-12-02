@@ -1,0 +1,34 @@
+# 会话与账号：绝不入库
+session.json
+account.json
+*.local.json
+.env
+.env.*
+
+# 抓包与逆向产物
+*.mitm
+*.apk
+*.zip
+*.dex
+*.so
+flows*
+
+# 本地正文库明文（加密后的 library.enc.json 才入库）
+tools/cx_reports.json
+tools/cx_reports_extra.json
+content/library.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+
+# 运行产物
+auto-log.jsonl
+*.log

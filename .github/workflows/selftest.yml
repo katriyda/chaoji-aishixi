@@ -1,0 +1,37 @@
+name: 自检
+
+# 手动跑：只看会话是否活着、今天该交什么、正文库是否加载成功。不发任何提交。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selfcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: selfcheck + status
+        env:
+          CX_SESSION_B64: ${{ secrets.CX_SESSION_B64 }}
+          CX_UNAME: ${{ secrets.CX_UNAME }}
+          CX_PASSWORD: ${{ secrets.CX_PASSWORD }}
+          CX_FID: ${{ secrets.CX_FID }}
+          CX_PUID: ${{ secrets.CX_PUID }}
+          CX_PLAN: ${{ secrets.CX_PLAN }}
+          CX_PLAN_USER: ${{ secrets.CX_PLAN_USER }}
+          CX_UA_WEBVIEW: ${{ secrets.CX_UA_WEBVIEW }}
+          CX_UA_DALVIK: ${{ secrets.CX_UA_DALVIK }}
+          CX_HDDINFO: ${{ secrets.CX_HDDINFO }}
+          CX_COOKIE_ORDER: ${{ secrets.CX_COOKIE_ORDER }}
+          CX_CONTENT_KEY: ${{ secrets.CX_CONTENT_KEY }}
+          CX_CONTENT_B64: ${{ secrets.CX_CONTENT_B64 }}
+        run: |
+          python cli.py selfcheck
+          python cli.py status
