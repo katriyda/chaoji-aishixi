@@ -1,4 +1,4 @@
-"""学习通 App 原生接口签名：inf_enc = md5(原参数 & _c_0_ & token & _time & DESKey)。
+"""App 原生接口签名：inf_enc = md5(原参数 & _c_0_ & token & _time & DESKey)。
 
 token / key 来自脱壳得到的 App 常量，通过环境变量注入（CX_INF_ENC_TOKEN / CX_INF_ENC_KEY），
 仓库里不保存。

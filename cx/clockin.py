@@ -3,6 +3,7 @@
 提交前会像真机一样先轮询几次 get/distance 再停顿，避免"打开页面立刻提交"这种机器特征。
 """
 import json
+import math
 import random
 import re
 import time
@@ -53,10 +54,26 @@ def fetch_plan(jar):
             'salt': q('salt'), 'allowOffset': q('allowOffset', int) or 2000}
 
 
+def offset_lnglat(lnglat, max_meters):
+    """在考勤点附近随机偏移一点点（默认 60 米内），避免每天都钉在同一个坐标。"""
+    try:
+        lng, lat = (float(x) for x in lnglat.split(','))
+    except Exception:
+        return lnglat
+    if max_meters <= 0:
+        return lnglat
+    r = max_meters * math.sqrt(random.random())          # 圆内均匀分布
+    theta = random.uniform(0, 2 * math.pi)
+    dlat = (r * math.sin(theta)) / 111320.0
+    dlng = (r * math.cos(theta)) / (111320.0 * max(math.cos(math.radians(lat)), 0.2))
+    return f'{lng + dlng:.8f},{lat + dlat:.8f}'
+
+
 def submit_clockin(jar, plan, cur):
     lnglat = plan.get('location') or ''
     if not lnglat or ',' not in lnglat:
         raise SystemExit('签到页里没有考勤点坐标，无法提交（可能不是本人档案或计划已结束）')
+    lnglat = offset_lnglat(lnglat, config.LOC_JITTER_M)
     params = {'salt': plan.get('salt') or '', 'inir': '0', 'geolocation': lnglat,
               'changeLocation': lnglat, 'addrId': str(plan.get('addrId') or '')}
     body = {

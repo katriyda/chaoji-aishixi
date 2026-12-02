@@ -1,4 +1,4 @@
-// 用真实的 headless Chromium 打开学习通实习日报表单页，填好两段正文并提交。
+// 用真实的 headless Chromium 打开实习报告表单页，填好两段正文并提交。
 //
 // 之所以不手搓 HTTP：提交体里的 formIdValueData 是页面端加密（crypt-*.js），
 // 由页面自己算才最稳；顺带连 UA / 指纹 / 审批人解析都和 App 内一致。

@@ -38,6 +38,9 @@ CONTENT_B64 = os.environ.get('CX_CONTENT_B64', '')      # gzip+base64 明文库�
 CONTENT_KEY = os.environ.get('CX_CONTENT_KEY', '')      # 解 content/library.enc.json 的 AES-256 密钥
 STATE_KEY = os.environ.get('CX_STATE_KEY', '')          # 登录态缓存密钥（可省略，默认复用 CONTENT_KEY）
 
+# ---- 定位抖动：在考勤点附近随机偏移这么多米（0 = 不偏移）----
+LOC_JITTER_M = int(os.environ.get('CX_LOC_JITTER_M', '60') or 0)
+
 # ---- 浏览器 ----
 CHROME = os.environ.get('CX_CHROME', '')
 NODE = os.environ.get('CX_NODE', 'node')
