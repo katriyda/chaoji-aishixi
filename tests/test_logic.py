@@ -173,3 +173,9 @@ def test_log_line_keeps_detail_out_of_log():
                           'msg': '日报：✅ 服务端已确认（正文：今天做了很多事……）'})
     assert line.startswith('✅ 日报：')
     assert '正文' not in line and '很多事' not in line
+
+
+def test_logsafe_keeps_session_status():
+    from cx import logsafe
+    out = logsafe.dumps({'session': 'alive', 'password': 'hunter2'})
+    assert '"alive"' in out and 'hunter2' not in out

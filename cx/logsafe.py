@@ -16,8 +16,11 @@ _URL = re.compile(r'https?://[^\s"\'<>]+')
 _HEX = re.compile(r'\b[0-9a-fA-F]{16,}\b')
 _TOKEN = re.compile(r'[A-Za-z0-9+/_=-]{32,}')
 
+# 'session' 的值在这里只是 alive/cached 这种状态词，保留才有诊断价值，单独判断
+SAFE_VALUES = {'alive', 'dead', 'cached', 'refresh', 'password'}
+
 SECRET_KEYS = {
-    'password', 'pwd', 'pass', 'token', 'cookie', 'cookies', 'session', 'secret', 'key',
+    'password', 'pwd', 'pass', 'token', 'cookie', 'cookies', 'secret', 'key',
     'uname', 'username', 'user', 'name', 'realname', 'puid', 'plan', 'planuser', 'pcid',
     'fid', 'fidenc', 'pageenc', 'cxid', 'recruitid', 'pcmajorid', 'address', 'workaddress',
     'location', 'geolocation', 'newspaperid', 'id',
@@ -54,7 +57,9 @@ def value(v):
         out = {}
         for k, x in v.items():
             lk = str(k).lower()
-            if lk in SECRET_KEYS:
+            if lk == 'session' and str(x).lower() in SAFE_VALUES:
+                out[k] = x
+            elif lk in SECRET_KEYS:
                 out[k] = MASK
             elif lk in TIME_KEYS:
                 out[k] = _date(x)
