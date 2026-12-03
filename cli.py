@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-from cx import clockin, config, content, notify, reports, state
+from cx import clockin, config, content, logsafe, notify, reports, state
 from cx.session import Jar, alive, ensure_session
 
 
@@ -58,6 +58,21 @@ def write_report(rep):
         print(f'运行报告写入失败：{e}')
 
 
+def _log_line(r):
+    """报告结果的日志版：只说"成没成"，正文和页面原文留给邮件。"""
+    if r.get('skipped'):
+        state = '跳过（服务端已有记录）'
+    elif r.get('server') == 'confirmed':
+        state = '已提交，服务端回读确认'
+    elif r.get('server') == 'dry':
+        state = '干跑通过（未提交）'
+    elif r.get('server') == 'unconfirmed':
+        state = '提交后回读未确认，需人工看一眼'
+    else:
+        state = '失败，详情见邮件'
+    return f'{"✅" if r["ok"] else "❌"} {r.get("name") or r.get("kind")}：{state}'
+
+
 def _clockin_today(jar, day):
     try:
         st = clockin.clockin_state(jar, day)
@@ -69,7 +84,7 @@ def _clockin_today(jar, day):
 def _run(jar, args, day, rep):
     if args.cmd == 'selfcheck':
         lib = content.library()
-        print(json.dumps({
+        print(logsafe.dumps({
             'session': rep['session'],
             'plan': config.PLAN, 'puid': config.PUID, 'planUser': config.PLAN_USER,
             'content_days': len(lib.get('days') or {}),
@@ -81,7 +96,7 @@ def _run(jar, args, day, rep):
 
     if args.cmd == 'status':
         st = cmd_status(jar)
-        print(json.dumps(st, ensure_ascii=False, indent=1))
+        print(logsafe.dumps(st))          # 日志可能公开：链接、时间、id 都脱敏
         rep.update(ok=True, clockin_today=st['clockin'])
         state.save()
         return 0
@@ -90,7 +105,7 @@ def _run(jar, args, day, rep):
         jitter(args.jitter_max)
         res = clockin.run(jar, day, commit=args.commit)
         state.save()
-        print(json.dumps(res, ensure_ascii=False))
+        print(logsafe.dumps(res, indent=None))
         rep.update(clockin=res, ok=res['status'] in ('done', 'already', 'dry'))
         return 0 if rep['ok'] else 1
 
@@ -105,7 +120,7 @@ def _run(jar, args, day, rep):
     results = reports.run(jar, day, kinds, commit=args.commit)
     state.save()
     for r in results:
-        print(('✅ ' if r['ok'] else '❌ ') + r['msg'])
+        print(_log_line(r))
     rep.update(reports=results, ok=all(r['ok'] for r in results),
                clockin_today=_clockin_today(jar, day))
     return 0 if rep['ok'] else 1
@@ -129,14 +144,28 @@ def main():
         jar = Jar.load()
         rep['session'] = ensure_session(jar)
         code = _run(jar, args, day, rep)
-    except BaseException:
-        rep['error'] = traceback.format_exc()[-4000:]
-        rep['finished_at'] = _now()
-        write_report(rep)
-        raise
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+        if code == 0:                 # --help 之类，正常退出
+            raise
+        _bail(rep, traceback.format_exc()[-4000:], e)
+        return code
+    except BaseException as e:
+        _bail(rep, traceback.format_exc()[-4000:], e)
+        return 1
     rep['finished_at'] = _now()
     write_report(rep)
     return code
+
+
+def _bail(rep, err, exc):
+    """失败收尾：traceback 进报告（随邮件走），日志里只说一句，不贴原文。"""
+    rep['error'] = err
+    rep['finished_at'] = _now()
+    write_report(rep)
+    first = (str(exc).strip().splitlines() or [''])[0]
+    print('运行失败：' + logsafe.text(first)[:200])
+    print('（完整 traceback 在邮件里，日志不贴，免得公开仓库的日志泄漏个人信息）')
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from . import config
+from . import config, logsafe
 
 ASSET = Path(__file__).resolve().parent.parent / 'assets' / 'browser_fill.mjs'
 
@@ -40,4 +40,4 @@ def fill(url, texts, jar, mode='dry', timeout=300):
             return json.loads(line)
         except Exception:
             continue
-    raise RuntimeError(f'浏览器助手没有返回 JSON：{proc.stdout[-400:]}\n{proc.stderr[-600:]}')
+    raise RuntimeError(logsafe.text(f'浏览器助手没有返回 JSON：{proc.stdout[-400:]}\n{proc.stderr[-600:]}'))

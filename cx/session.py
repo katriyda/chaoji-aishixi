@@ -10,7 +10,7 @@ import os
 import time
 import urllib.parse
 
-from . import config
+from . import config, logsafe
 
 # com.chaoxing.mobile.secrets.Keys.KEY_26 —— 账密加密用的 AES 密钥
 KEY_26 = 'z4ok6lu^oWp4_AES'
@@ -248,6 +248,6 @@ def ensure_session(jar, allow_password=True):
     config.require('UNAME', 'PASSWORD', 'FID')
     out = password_login(jar, config.UNAME, config.PASSWORD, config.FID, config.COUNTRYCODE)
     if not alive(jar):
-        raise SystemExit(f'账密登录失败：{str(out)[:300]}')
+        raise SystemExit(f'账密登录失败：{logsafe.text(str(out))[:300]}')
     jar.save()
     return 'password'

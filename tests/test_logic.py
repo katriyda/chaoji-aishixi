@@ -142,3 +142,34 @@ def test_notify_send_builds_message():
     assert box['msg']['To'] == 'a@example.com, b@example.com'
     assert box['msg']['Subject'] == '[签到] ✅ 12-04'
     assert box['msg'].get_content().strip() == '正文内容'
+
+
+def test_logsafe_scrubs_public_log():
+    from cx import logsafe
+    st = {'date': '2026-12-02', 'session': 'alive',
+          'clockin': {'status': 1, 'time': '2026-12-02 13:40:29'},
+          'reports': {'summary': {
+              'submitted': False,
+              'url': 'https://office.chaoxing.com/front/approve/apps/forms/fore/apply?id=143294&pageEnc=9800fca51e63673db87f1910279002a7&fidEnc=46b8c9cca97cd5c4'}}}
+    out = logsafe.dumps(st)
+    assert '13:40:29' not in out and '2026-12-02' in out
+    assert 'pageEnc' not in out and '9800fca5' not in out
+    assert 'office.chaoxing.com/front/approve/apps/forms/fore/apply' in out
+
+
+def test_logsafe_masks_ids_and_tokens():
+    from cx import logsafe
+    out = logsafe.dumps({'puid': 1234567, 'plan': 32223, 'name': '第2周周报',
+                         'msg': 'cookie JSESSIONID=abcdef0123456789abcdef0123456789 失效',
+                         'status': 'done'})
+    assert '1234567' not in out and '32223' not in out and '第2周周报' not in out
+    assert 'abcdef0123456789abcdef0123456789' not in out
+    assert 'done' in out
+
+
+def test_log_line_keeps_detail_out_of_log():
+    import cli
+    line = cli._log_line({'kind': 'day', 'name': '日报', 'ok': True, 'server': 'confirmed',
+                          'msg': '日报：✅ 服务端已确认（正文：今天做了很多事……）'})
+    assert line.startswith('✅ 日报：')
+    assert '正文' not in line and '很多事' not in line
