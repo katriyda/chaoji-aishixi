@@ -137,18 +137,31 @@ def http(url, jar, method='GET', data=None, no_redirect=False, maxlen=4000,
         body = data if isinstance(data, bytes) else urllib.parse.urlencode(data).encode()
     port = u.port or (443 if u.scheme == 'https' else 80)
     key = (u.scheme, u.hostname, port)
-    conn = _POOL.get(key)
-    if conn is None:
-        conn = (http_client.HTTPSConnection(u.hostname, port, timeout=25) if u.scheme == 'https'
-                else http_client.HTTPConnection(u.hostname, port, timeout=25))
-        _POOL[key] = conn
     path = (u.path or '/') + (('?' + u.query) if u.query else '')
-    conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
-    for k, v in _headers(profile, kind, method, u.netloc, jar, body, referer):
-        conn.putheader(k, v)
-    conn.endheaders(body)
-    r = conn.getresponse()
-    raw = r.read()
+
+    def exchange():
+        conn = _POOL.get(key)
+        if conn is None:
+            conn = (http_client.HTTPSConnection(u.hostname, port, timeout=25) if u.scheme == 'https'
+                    else http_client.HTTPConnection(u.hostname, port, timeout=25))
+            _POOL[key] = conn
+        conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+        for k, v in _headers(profile, kind, method, u.netloc, jar, body, referer):
+            conn.putheader(k, v)
+        conn.endheaders(body)
+        r = conn.getresponse()
+        return r, r.read()
+
+    # 连接被对端掐断（RemoteDisconnected 等）在 CI 上偶发，重连重试几次
+    for attempt in range(3):
+        try:
+            r, raw = exchange()
+            break
+        except OSError as e:
+            _POOL.pop(key, None)
+            if attempt == 2:
+                raise
+            time.sleep(1.5 * (attempt + 1))
     if r.getheader('Content-Encoding', '').lower() == 'gzip':
         try:
             raw = gzip.decompress(raw)
