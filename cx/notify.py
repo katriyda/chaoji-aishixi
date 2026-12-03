@@ -135,8 +135,13 @@ def compose(rep, status='success'):
     ok = bool(rep.get('ok')) and status == 'success'
     day = rep.get('date') or time.strftime('%Y-%m-%d')
     ci = rep.get('clockin') or {}
-    at = ci.get('sclockinTime') or ''
-    subject = f'[{title}] {"✅" if ok else "❌"} {day}' + (f' {at}' if ok and at else ' 失败了')
+    # 打卡时间可能叫 sclockinTime（刚签的）也可能叫 time（已签过），报告那趟只在 clockin_today 里
+    today = rep.get('clockin_today') or {}
+    at = ci.get('sclockinTime') or ci.get('time') or today.get('time') or ''
+    when = day
+    if at and ' ' in at:
+        when = f'{at.split()[0]} {at.split()[1][:5]}'      # 2026-12-04 08:03
+    subject = (f'[{title}] ✅ {when}' + ('' if at else ' 成功')) if ok else f'[{title}] ❌ {day} 失败'
 
     L = [f'结果：{"成功" if ok else "失败"}（工作流结论：{status}）']
     if os.environ.get('GITHUB_WORKFLOW'):

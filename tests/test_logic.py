@@ -64,7 +64,7 @@ def test_notify_compose_success():
            'clockin': {'status': 'done', 'sclockinStatus': 1, 'sclockinTime': '2026-12-04 08:03:27',
                        'offset': 61, 'allow': 2000, 'submit': {'result': 0}, 'checked_at': '2026-12-04 08:03:31'}}
     subject, body = notify.compose(rep, 'success')
-    assert '签到' in subject and '✅' in subject and '08:03:27' in subject
+    assert subject == '[签到] ✅ 2026-12-04 08:03', subject
     assert '2026-12-04 08:03:27' in body
     assert '61 米' in body and 'runs/123' in body
 
@@ -78,7 +78,7 @@ def test_notify_compose_reports_and_failure():
                         'server': 'confirmed'}],
            'error': 'Traceback ... boom'}
     subject, body = notify.compose(rep, 'failure')
-    assert '❌' in subject and '报告' in subject
+    assert subject == '[报告] ❌ 2026-12-04 失败', subject
     assert '今天学了巡检' in body and '页面提示「提交成功」' in body
     assert '今日打卡' in body and 'Traceback' in body
 
@@ -179,3 +179,21 @@ def test_logsafe_keeps_session_status():
     from cx import logsafe
     out = logsafe.dumps({'session': 'alive', 'password': 'hunter2'})
     assert '"alive"' in out and 'hunter2' not in out
+
+
+def test_subject_never_says_failed_when_ok():
+    from cx import notify
+    cases = [
+        ({'cmd': 'clockin', 'date': '2026-12-04', 'ok': True,
+          'clockin': {'status': 'already', 'time': '2026-12-03 17:30:35'}},
+         '[签到] ✅ 2026-12-03 17:30'),
+        ({'cmd': 'reports', 'date': '2026-12-04', 'ok': True,
+          'clockin_today': {'status': 1, 'time': '2026-12-04 08:03:27'}},
+         '[报告] ✅ 2026-12-04 08:03'),
+        ({'cmd': 'reports', 'date': '2026-12-04', 'ok': True, 'notes': ['今天没有要交的报告']},
+         '[报告] ✅ 2026-12-04 成功'),
+    ]
+    for rep, want in cases:
+        subject, _ = notify.compose(rep, 'success')
+        assert subject == want, subject
+        assert '失败' not in subject
