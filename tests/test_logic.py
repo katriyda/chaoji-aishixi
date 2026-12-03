@@ -53,3 +53,92 @@ if __name__ == '__main__':
     test_content_env_roundtrip()
     test_catchup_window()
     print('ok')
+
+
+def test_notify_compose_success():
+    from cx import notify
+    os.environ['GITHUB_REPOSITORY'] = 'me/repo'
+    os.environ['GITHUB_RUN_ID'] = '123'
+    rep = {'cmd': 'clockin', 'date': '2026-12-04', 'mode': 'commit', 'ok': True,
+           'started_at': '2026-12-04T08:02:00+0800', 'finished_at': '2026-12-04T08:03:31+0800',
+           'clockin': {'status': 'done', 'sclockinStatus': 1, 'sclockinTime': '2026-12-04 08:03:27',
+                       'offset': 61, 'allow': 2000, 'submit': {'result': 0}, 'checked_at': '2026-12-04 08:03:31'}}
+    subject, body = notify.compose(rep, 'success')
+    assert '签到' in subject and '✅' in subject and '08:03:27' in subject
+    assert '2026-12-04 08:03:27' in body
+    assert '61 米' in body and 'runs/123' in body
+
+
+def test_notify_compose_reports_and_failure():
+    from cx import notify
+    rep = {'cmd': 'reports', 'date': '2026-12-04', 'mode': 'commit', 'ok': False,
+           'clockin_today': {'status': 1, 'time': '2026-12-04 08:03:27'},
+           'reports': [{'kind': 'day', 'name': '日报', 'ok': True, 'msg': '日报：✅ 服务端已确认',
+                        'texts': ['今天学了巡检', '整理了工单'], 'http': 200, 'toast': '提交成功',
+                        'server': 'confirmed'}],
+           'error': 'Traceback ... boom'}
+    subject, body = notify.compose(rep, 'failure')
+    assert '❌' in subject and '报告' in subject
+    assert '今天学了巡检' in body and '页面提示「提交成功」' in body
+    assert '今日打卡' in body and 'Traceback' in body
+
+
+def test_notify_compose_without_report():
+    from cx import notify
+    os.environ.pop('GITHUB_RUN_ID', None)
+    subject, body = notify.compose(None, 'failure')
+    assert '❌' in subject and 'run_report.json' in body
+
+
+def test_submit_one_returns_evidence():
+    """submit_one 要交回结构化的证据：正文、HTTP、页面提示、服务端回读。"""
+    from cx import content as C, forms as F, reports as R
+    saved = (R.report_state, R.apply_url, R.plan_context, R.build_precast, C.texts, F.fill, R.time.sleep)
+    seen = {'n': 0}
+
+    def state(jar, kind, day):
+        seen['n'] += 1
+        return {'submitted': seen['n'] > 1}          # 提交后回读：有记录
+
+    R.report_state = state
+    R.apply_url = lambda *a, **k: {'url': 'http://x/form', 'data': {}, 'pre': None}
+    R.plan_context = lambda jar: ({}, {})
+    R.build_precast = lambda *a: {'data': []}
+    C.texts = lambda kind, seed: ['收获', '工作']
+    F.fill = lambda *a, **k: {'ok': True, 'httpStatus': 200, 'toast': '提交成功'}
+    R.time.sleep = lambda s: None
+    try:
+        info = R.submit_one(None, 'day', '2026-12-04', commit=True)
+    finally:
+        (R.report_state, R.apply_url, R.plan_context, R.build_precast, C.texts, F.fill, R.time.sleep) = saved
+    assert info['ok'] and info['server'] == 'confirmed'
+    assert info['name'] == '日报' and info['texts'] == ['收获', '工作']
+    assert info['http'] == 200 and info['toast'] == '提交成功'
+
+
+def test_notify_send_builds_message():
+    """不发真信：把 SMTP_SSL 换掉，检查收件人、主题编码和正文。"""
+    import smtplib
+    from cx import notify
+    box = {}
+
+    class Fake:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, user, pw): box['login'] = (user, pw)
+        def send_message(self, msg): box['msg'] = msg
+
+    orig_ssl, orig_env = smtplib.SMTP_SSL, dict(os.environ)
+    os.environ.update(CX_MAIL_TO='a@example.com,b@example.com', CX_SMTP_USER='a@example.com', CX_SMTP_PASS='code')
+    smtplib.SMTP_SSL = Fake
+    try:
+        assert notify.send('[签到] ✅ 12-04', '正文内容')
+    finally:
+        smtplib.SMTP_SSL = orig_ssl
+        os.environ.clear()
+        os.environ.update(orig_env)
+    assert box['login'] == ('a@example.com', 'code')
+    assert box['msg']['To'] == 'a@example.com, b@example.com'
+    assert box['msg']['Subject'] == '[签到] ✅ 12-04'
+    assert box['msg'].get_content().strip() == '正文内容'

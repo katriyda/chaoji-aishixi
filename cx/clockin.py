@@ -103,7 +103,7 @@ def submit_clockin(jar, plan, cur):
         sx(f'{CP}/clockin-user/get/distance?lat1={lat}&lng1={lng}&lat2={lat}&lng2={lng}', jar)
         time.sleep(random.uniform(0.6, 1.4))
     time.sleep(random.uniform(0.3, 1.2))
-    return sx(url, jar, method='POST', data=body)
+    return {'res': sx(url, jar, method='POST', data=body), 'offset': offset_m, 'allow': allow}
 
 
 def run(jar, day, commit=False, wait=True):
@@ -115,9 +115,11 @@ def run(jar, day, commit=False, wait=True):
     if wait:                                                   # 提交前随机停顿，避开整点
         time.sleep(random.uniform(1, 20))
     plan = fetch_plan(jar)
-    res = submit_clockin(jar, plan, st)
+    sub = submit_clockin(jar, plan, st)
     time.sleep(2)
     after = clockin_state(jar, day)
     return {'status': 'done' if after.get('sclockinStatus') == 1 else 'failed',
-            'submit': res, 'sclockinStatus': after.get('sclockinStatus'),
-            'sclockinTime': after.get('sclockinTime')}
+            'submit': sub['res'], 'offset': sub['offset'], 'allow': sub['allow'],
+            'sclockinStatus': after.get('sclockinStatus'),
+            'sclockinTime': after.get('sclockinTime'),
+            'checked_at': time.strftime('%Y-%m-%d %H:%M:%S')}

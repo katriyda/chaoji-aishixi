@@ -77,3 +77,13 @@ jobs:
             if (!open.data.some((i) => i.title === title)) {
               await github.rest.issues.create({ ...context.repo, title, body, labels: ['cx-failure'] });
             }
+
+      - name: 邮件通知
+        # 成功失败都发：邮件里有打卡时间、日报正文、页面回执和服务端回读，用来当凭证
+        if: always()
+        env:
+          RUN_STATUS: ${{ job.status }}
+          CX_MAIL_TO: ${{ secrets.CX_MAIL_TO }}
+          CX_SMTP_USER: ${{ secrets.CX_SMTP_USER }}
+          CX_SMTP_PASS: ${{ secrets.CX_SMTP_PASS }}
+        run: python tools/notify_run.py

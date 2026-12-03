@@ -46,6 +46,51 @@
 | `CX_INF_ENC_TOKEN` / `CX_INF_ENC_KEY` | 可选 | App 原生接口签名密钥 |
 | `CX_CONTENT_B64` | 可选 | 若不想在仓库里放任何密文：gzip+base64 的正文库明文 |
 | `CX_SESSION_B64` | 建议 | 本机 `session.json` 的 base64（`python tools/pack_session.py`），让 CI 直接带登录态启动 |
+| `CX_MAIL_TO` | 建议 | 接收运行结果的邮箱，多个用逗号分隔（见下「运行通知」） |
+| `CX_SMTP_USER` | 建议 | 发信邮箱，一般同 `CX_MAIL_TO` |
+| `CX_SMTP_PASS` | 建议 | 发信邮箱的 SMTP 密码；QQ 邮箱填「授权码」，不是登录密码 |
+
+## 运行通知：每次跑完给你发邮件
+
+签到和报告每跑一次（成功、失败、干跑都算）都会发一封邮件，里面有：
+
+- 结果和工作流链接（点进去能看完整日志）；
+- 签到：服务端记下的签到时间、模拟定位离考勤点多远、提交返回了什么；
+- 报告：交了哪一篇（周报/月报带周期和篇次）、**实际提交的正文全文**、页面回执
+  （HTTP 状态 + 页面提示）、提交后重新拉状态确认"服务端已有记录"。
+
+这些是提交后从服务端重新读回来的状态，不是脚本自己的推断，可以当凭证留档。
+
+### 配置（QQ 邮箱为例）
+
+1. 进 QQ 邮箱 → 设置 → 账号 → 开启「POP3/SMTP 服务」，按提示拿到 **授权码**（16 位，只显示一次）。
+2. 仓库 → Settings → Secrets and variables → Actions，加三个 Secret：
+   - `CX_MAIL_TO`：你的 QQ 邮箱
+   - `CX_SMTP_USER`：同一个邮箱
+   - `CX_SMTP_PASS`：上一步的授权码
+3. 想直接在**微信**里收：QQ 邮箱 → 设置 → 提醒服务 → 开启「微信提醒」，之后微信的
+   「QQ邮箱提醒」会同步推送新邮件，不用装邮箱 App。
+
+不发信也能跑：没配这三个 Secret，通知步骤会打印"跳过"然后正常退出。
+换别的邮箱就加 `CX_SMTP_HOST` / `CX_SMTP_PORT`（默认 `smtp.qq.com:465`，非 465 走 STARTTLS）。
+
+本地试发：
+
+```bash
+CX_MAIL_TO=你的邮箱@qq.com CX_SMTP_USER=你的邮箱@qq.com CX_SMTP_PASS=授权码 \
+  RUN_STATUS=success python tools/notify_run.py
+```
+
+`cli.py` 每次运行都会写一份运行报告，通知步骤读它；本地落在当前目录，
+Actions 里落在 `RUNNER_TEMP`（不进工作区，不会被误提交或打包成 artifact）。
+
+### 隐私
+
+- 邮件里有个人信息：签到时间、定位、日报正文、单位名称。只发到你自己的邮箱，别往群里或公开仓库转。
+- **公开仓库的 Actions 日志和运行链接是任何人都能看的**。所以通知步骤只打印"发没发"，
+  不打印邮件正文、不打印收件人；日志里最多看到 `sclockinStatus`、`content_days` 这类状态。
+  介意的话把仓库设为 Private，日志和运行记录就一起变私有。
+- 邮箱账号和授权码只放在 Secrets 里，代码和日志都不出现；GitHub 会自动把 Secret 值替换成 `***`。
 
 ## 正文库：仓库里只有密文
 

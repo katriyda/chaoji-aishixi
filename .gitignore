@@ -36,3 +36,6 @@ auto-log.jsonl
 # 运行期登录态缓存（AES 密文，但也不该入库）
 .state/
 *.enc.json.tmp
+
+# 运行报告（cli.py 落盘，通知步骤读它）
+run_report.json

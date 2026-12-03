@@ -171,47 +171,61 @@ def build_precast(kind, apply, plan, vo):
 # ---------------------------------------------------------------- 提交
 
 def submit_one(jar, kind, day, commit=False, sub=None):
+    """交一篇，返回结构化结果：ok / msg / 正文 / 页面回执 / 服务端回读，够写一封通知邮件。"""
+    info = {'kind': kind, 'name': NAMES[kind], 'ok': True, 'msg': '', 'skipped': False,
+            'texts': [], 'period': None, 'sub': None, 'http': None, 'toast': None,
+            'server': None, 'checked_at': None}
+
     st = report_state(jar, kind, day)
     if st.get('submitted'):
-        return f'{NAMES[kind]}：无需提交', True
+        info.update(skipped=True, msg=f'{NAMES[kind]}：无需提交（服务端已有记录）')
+        return info
     period = None
     if kind in ('week', 'month'):
         if st.get('note'):
-            return f'{NAMES[kind]}：{st["note"]}', True
+            info.update(skipped=True, msg=f'{NAMES[kind]}：{st["note"]}')
+            return info
         period = st.get('period')
         sub = sub or (st.get('missing') or [1])[0]
+        info.update(period=st.get('name'), sub=sub)
 
     ap = apply_url(jar, kind, day, period=period, sub=sub)
     if ap.get('error'):
-        return f'{NAMES[kind]}：{ap["error"]}', False
+        info.update(ok=False, msg=f'{NAMES[kind]}：{ap["error"]}')
+        return info
     if ap.get('done') or ap.get('pre'):
-        return f'{NAMES[kind]}：已有表单记录', True
+        info.update(skipped=True, msg=f'{NAMES[kind]}：已有表单记录')
+        return info
 
     plan, vo = plan_context(jar)
     precast = json.dumps(build_precast(kind, ap['data'], plan, vo), ensure_ascii=False, separators=(',', ':'))
     url = ap['url'] + ('&' if '?' in ap['url'] else '?') + 'pc_slide=false&precast=' + urllib.parse.quote(precast, safe='')
 
-    texts = content.texts(kind, day if kind == 'day' else str(period))
+    seed = day if kind == 'day' else str(period)
+    texts = content.texts(kind, seed)
+    info['texts'] = texts
     mode = 'commit' if commit else 'dry'
     res = forms.fill(url, texts, jar, mode=mode)
+    info.update(http=res.get('httpStatus'), toast=res.get('toast'))
     if not res.get('ok'):
-        return f'{NAMES[kind]}：失败 {json.dumps(res, ensure_ascii=False)[:300]}', False
+        info.update(ok=False, msg=f'{NAMES[kind]}：失败 {json.dumps(res, ensure_ascii=False)[:300]}')
+        return info
     if mode == 'dry':
         keys = []
         if res.get('payload'):
             keys = [kv.split('=')[0] for kv in res['payload']['body'].split('&')]
-        return f'{NAMES[kind]}：干跑通过（拦截到 {len(keys)} 个提交参数）', True
+        info.update(server='dry', msg=f'{NAMES[kind]}：干跑通过（拦截到 {len(keys)} 个提交参数）')
+        return info
 
     for _ in range(12):
         time.sleep(5)
         if report_state(jar, kind, day).get('submitted'):
-            return f'{NAMES[kind]}：✅ 服务端已确认', True
-    return f'{NAMES[kind]}：⚠️ 提交后 60 秒未查到，需人工确认', False
+            info.update(server='confirmed', checked_at=time.strftime('%H:%M:%S'),
+                        msg=f'{NAMES[kind]}：✅ 服务端已确认')
+            return info
+    info.update(ok=False, server='unconfirmed', msg=f'{NAMES[kind]}：⚠️ 提交后 60 秒未查到，需人工确认')
+    return info
 
 
 def run(jar, day, kinds, commit=False, sub=None):
-    out = []
-    for kind in kinds:
-        msg, ok = submit_one(jar, kind, day, commit=commit, sub=sub)
-        out.append({'kind': kind, 'ok': ok, 'msg': msg})
-    return out
+    return [submit_one(jar, kind, day, commit=commit, sub=sub) for kind in kinds]
