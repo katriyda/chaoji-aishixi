@@ -1,0 +1,31 @@
+name: 心跳
+
+# GitHub 的 schedule 事件经常迟到几个小时，卡不住"每天 08:02 签到"这种时点，
+# 所以用一条自己续命的长任务来守时：每次运行先排下一次心跳，再在窗口内派发
+# 签到 / 报告，跑满 5 小时 40 分退出，排队那次接上，链条不断。
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+  schedule:
+    - cron: '13 0 * * *'
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: cx-pulse
+  cancel-in-progress: false
+
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: 守时派发
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PULSE_REF: master
+        run: python3 tools/pulse.py
