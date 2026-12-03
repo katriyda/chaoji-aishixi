@@ -4,8 +4,8 @@ name: 签到（上午）
 # 时间带随机抖动：--jitter-max 让实际执行在 cron 之后 0~N 秒内随机开始。
 on:
   schedule:
-    - cron: '0 0 * * *'    # 08:00 (Asia/Shanghai) 主触发
-    - cron: '45 0 * * *'   # 08:45 备份触发
+    - cron: '2 0 * * *'    # 08:02 (Asia/Shanghai) 主触发
+    - cron: '47 0 * * *'   # 08:47 备份触发
   workflow_dispatch:
     inputs:
       mode:

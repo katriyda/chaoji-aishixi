@@ -4,8 +4,8 @@ name: 报告（下班后）
 # 具体交哪些由 cx/reports.py 的 due_kinds() 判断，脚本幂等：已交就跳过。
 on:
   schedule:
-    - cron: '45 9 * * *'    # 17:45 (Asia/Shanghai) 主触发，抖动后落在 17:45~18:15
-    - cron: '30 10 * * *'   # 18:30 备份触发
+    - cron: '47 9 * * *'    # 17:47 (Asia/Shanghai) 主触发，抖动后落在 17:47~18:17
+    - cron: '33 10 * * *'   # 18:33 备份触发
   workflow_dispatch:
     inputs:
       mode:
