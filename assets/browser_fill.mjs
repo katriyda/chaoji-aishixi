@@ -80,14 +80,24 @@ await s('Network.setUserAgentOverride', { userAgent: UA || undefined, acceptLang
 await s('Network.setCookies', { cookies });
 await s('Page.navigate', { url: job.url });
 
-let ready = null;
-for (let i = 0; i < 60; i++) {
-  await sleep(500);
-  ready = await ev(`(() => {
-    const eds = document.querySelectorAll('[contenteditable="true"]').length;
-    return { eds, text: (document.body.innerText || '').slice(0, 40) };
-  })()`);
-  if (ready && ready.eds >= 1 && /审批/.test(String(ready.text || ''))) break;
+async function waitForm(rounds) {
+  let last = null;
+  for (let i = 0; i < rounds; i++) {
+    await sleep(500);
+    last = await ev(`(() => {
+      const eds = document.querySelectorAll('[contenteditable="true"]').length;
+      return { eds, text: (document.body.innerText || '').slice(0, 40) };
+    })()`);
+    if (last && last.eds >= 1 && /审批/.test(String(last.text || ''))) return last;
+  }
+  return last;
+}
+
+// 表单是脚本二次渲染的，CI 上偶尔要等很久；超时后整页重载一次再等一轮。
+let ready = await waitForm(120);
+if (!ready || ready.eds < 1) {
+  await s('Page.reload', {});
+  ready = await waitForm(120);
 }
 if (!ready || ready.eds < 1) fail(`表单没加载出来: ${JSON.stringify(ready)}`);
 
