@@ -36,6 +36,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 守时闸门
+        # GitHub 的 cron 会迟到几个小时（12-04 的报告就被拖到 15:12）；窗口外的 schedule 触发整趟跳过
+        if: github.event_name == 'schedule'
+        run: python3 tools/slot_guard.py
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -64,6 +69,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 提交报告
+        if: env.CX_SLOT_OK != '0'
         env:
           CX_SESSION_B64: ${{ secrets.CX_SESSION_B64 }}
           CX_UNAME: ${{ secrets.CX_UNAME }}
@@ -103,7 +109,7 @@ jobs:
 
       - name: 邮件通知
         # 成功失败都发：邮件里有打卡时间、日报正文、页面回执和服务端回读，用来当凭证
-        if: always()
+        if: always() && env.CX_SLOT_OK != '0'
         env:
           RUN_STATUS: ${{ job.status }}
           CX_MAIL_TO: ${{ secrets.CX_MAIL_TO }}

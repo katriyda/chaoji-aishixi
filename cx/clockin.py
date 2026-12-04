@@ -9,7 +9,7 @@ import re
 import time
 import urllib.parse
 
-from . import config
+from . import bjtime, config
 from .session import http
 
 CP = '/internship'
@@ -122,4 +122,4 @@ def run(jar, day, commit=False, wait=True):
             'submit': sub['res'], 'offset': sub['offset'], 'allow': sub['allow'],
             'sclockinStatus': after.get('sclockinStatus'),
             'sclockinTime': after.get('sclockinTime'),
-            'checked_at': time.strftime('%Y-%m-%d %H:%M:%S')}
+            'checked_at': bjtime.now().strftime('%Y-%m-%d %H:%M:%S')}

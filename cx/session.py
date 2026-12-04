@@ -10,7 +10,7 @@ import os
 import time
 import urllib.parse
 
-from . import config, logsafe
+from . import bjtime, config, logsafe
 
 # com.chaoxing.mobile.secrets.Keys.KEY_26 —— 账密加密用的 AES 密钥
 KEY_26 = 'z4ok6lu^oWp4_AES'
@@ -182,7 +182,7 @@ def http(url, jar, method='GET', data=None, no_redirect=False, maxlen=4000,
 
 def alive(jar):
     s, _, _ = http(f'http://sx.chaoxing.com/internship/clockin-user/get/stu/{config.PLAN}/date?date='
-                   + time.strftime('%Y-%m-%d'), jar, no_redirect=True, profile='webview',
+                   + bjtime.today(), jar, no_redirect=True, profile='webview',
                    referer=f'http://sx.chaoxing.com/internship/clockin-user/app/stu-clockin/{config.PLAN}')
     return s == 200
 

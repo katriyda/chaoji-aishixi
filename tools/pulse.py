@@ -16,6 +16,7 @@ import json
 import os
 import random
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -48,6 +49,23 @@ def api(method, path, payload=None):
                  'User-Agent': 'cx-pulse'})
     with urllib.request.urlopen(req, timeout=30) as resp:
         return resp.read()
+
+
+def already_ran(workflow, when):
+    """这个时点之后已经派发过就不再派。
+
+    心跳每 5h40m 换一趟，新的一趟没有上一趟的记忆：时点还在 GRACE 里就会再派一次，
+    同一天多跑一趟、多发一封「今天没有要交的报告」。查运行记录比记状态省事。
+    """
+    since = when.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    q = urllib.parse.urlencode({'created': f'>={since}', 'per_page': 10})
+    try:
+        data = json.loads(api('GET', f'/repos/{REPO}/actions/workflows/{workflow}/runs?{q}'))
+    except Exception as e:
+        print(f'[pulse] 查运行记录失败（{type(e).__name__}），按没跑过处理', flush=True)
+        return False
+    return any(r.get('event') == 'workflow_dispatch' and r.get('conclusion') != 'failure'
+               for r in data.get('workflow_runs') or [])
 
 
 def dispatch(workflow, inputs=None):
@@ -109,6 +127,10 @@ def main():
         if wait > 0:
             print(f'[pulse] 等 {when:%F %T} 的 {workflow}（{wait / 3600:.2f} 小时）', flush=True)
             time.sleep(wait)
+        if already_ran(workflow, when):
+            print(f'[pulse] {when:%F %T} 的 {workflow} 已经派发过，跳过', flush=True)
+            done.add((when.date(), workflow))
+            continue
         dispatch(workflow, slot_inputs(workflow))
         done.add((when.date(), workflow))
     print(f'[pulse] 本次窗口结束 @ {now():%F %T}', flush=True)

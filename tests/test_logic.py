@@ -48,37 +48,33 @@ def test_catchup_window():
     assert reports.day_to_ord('2026-12-06') - reports.day_to_ord('2026-12-03') == 3
 
 
-if __name__ == '__main__':
-    test_precast_has_teacher_and_batch()
-    test_content_env_roundtrip()
-    test_catchup_window()
-    print('ok')
-
-
 def test_notify_compose_success():
     from cx import notify
     os.environ['GITHUB_REPOSITORY'] = 'me/repo'
     os.environ['GITHUB_RUN_ID'] = '123'
     rep = {'cmd': 'clockin', 'date': '2026-12-04', 'mode': 'commit', 'ok': True,
-           'started_at': '2026-12-04T08:02:00+0800', 'finished_at': '2026-12-04T08:03:31+0800',
+           'started_at': '2026-12-04T00:02:00+0000', 'finished_at': '2026-12-04T00:03:31+0000',
            'clockin': {'status': 'done', 'sclockinStatus': 1, 'sclockinTime': '2026-12-04 08:03:27',
                        'offset': 61, 'allow': 2000, 'submit': {'result': 0}, 'checked_at': '2026-12-04 08:03:31'}}
     subject, body = notify.compose(rep, 'success')
-    assert subject == '[签到] ✅ 2026-12-04 08:03', subject
+    assert subject == '[签到] ✅ 2026-12-04 08:02 已签到', subject
     assert '2026-12-04 08:03:27' in body
     assert '61 米' in body and 'runs/123' in body
+    # CI 是 UTC：邮件里要显示北京时间，否则 08:02 会写成 00:02，跟收信时间差 8 小时
+    assert '2026-12-04 08:02:00 → 2026-12-04 08:03:31（北京时间 UTC+8）' in body
 
 
 def test_notify_compose_reports_and_failure():
     from cx import notify
     rep = {'cmd': 'reports', 'date': '2026-12-04', 'mode': 'commit', 'ok': False,
+           'started_at': '2026-12-04T11:00:13+0000',
            'clockin_today': {'status': 1, 'time': '2026-12-04 08:03:27'},
            'reports': [{'kind': 'day', 'name': '日报', 'ok': True, 'msg': '日报：✅ 服务端已确认',
                         'texts': ['今天学了巡检', '整理了工单'], 'http': 200, 'toast': '提交成功',
                         'server': 'confirmed'}],
            'error': 'Traceback ... boom'}
     subject, body = notify.compose(rep, 'failure')
-    assert subject == '[报告] ❌ 2026-12-04 失败', subject
+    assert subject == '[报告] ❌ 2026-12-04 19:00 失败', subject
     assert '今天学了巡检' in body and '页面提示「提交成功」' in body
     assert '今日打卡' in body and 'Traceback' in body
 
@@ -185,15 +181,71 @@ def test_subject_never_says_failed_when_ok():
     from cx import notify
     cases = [
         ({'cmd': 'clockin', 'date': '2026-12-04', 'ok': True,
+          'started_at': '2026-12-04T00:02:11+0000',
           'clockin': {'status': 'already', 'time': '2026-12-03 17:30:35'}},
-         '[签到] ✅ 2026-12-03 17:30'),
+         '[签到] ✅ 2026-12-04 08:02 今天已经签过'),
         ({'cmd': 'reports', 'date': '2026-12-04', 'ok': True,
+          'started_at': '2026-12-04T10:09:08+0000',
           'clockin_today': {'status': 1, 'time': '2026-12-04 08:03:27'}},
-         '[报告] ✅ 2026-12-04 08:03'),
+         '[报告] ✅ 2026-12-04 18:09 无报告可交'),
         ({'cmd': 'reports', 'date': '2026-12-04', 'ok': True, 'notes': ['今天没有要交的报告']},
-         '[报告] ✅ 2026-12-04 成功'),
+         None),
+        ({'cmd': 'reports', 'date': '2026-12-04', 'ok': True, 'started_at': '2026-12-04T11:00:13+0000',
+          'reports': [{'kind': 'day', 'name': '日报', 'ok': True, 'server': 'confirmed'}]},
+         '[报告] ✅ 2026-12-04 19:00 日报已交'),
+        ({'cmd': 'reports', 'date': '2026-12-04', 'ok': True, 'started_at': '2026-12-04T11:00:13+0000',
+          'reports': [{'kind': 'day', 'name': '日报', 'ok': True, 'skipped': True}]},
+         '[报告] ✅ 2026-12-04 19:00 已交过'),
     ]
     for rep, want in cases:
         subject, _ = notify.compose(rep, 'success')
-        assert subject == want, subject
+        if want:
+            assert subject == want, subject
         assert '失败' not in subject
+    # 同一天跑了三趟，主题不能一模一样
+    times = {notify.compose({'cmd': 'reports', 'ok': True, 'started_at': at}, 'success')[0]
+             for at in ('2026-12-04T07:13:00+0000', '2026-12-04T10:09:08+0000', '2026-12-04T10:59:45+0000')}
+    assert len(times) == 3, times
+
+
+def test_bjtime_from_utc():
+    from cx import bjtime
+    assert bjtime.fmt('2026-12-04T11:00:13+0000', '%H:%M') == '19:00'
+    assert bjtime.fmt('2026-12-04 08:03:27', '%H:%M') == '08:03'      # 服务端裸时间就是北京时间
+    assert bjtime.fmt('2026-12-04T08:02:00+0800', '%H:%M') == '08:02'
+    assert bjtime.fmt('乱写的') == '乱写的'
+    assert bjtime.today() == bjtime.now().strftime('%Y-%m-%d')
+
+
+def test_slot_guard_windows():
+    import importlib.util
+    from datetime import datetime, timezone, timedelta
+    spec = importlib.util.spec_from_file_location('slot_guard', ROOT / 'tools' / 'slot_guard.py')
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    tz = timezone(timedelta(hours=8))
+    at = lambda h, m: datetime(2026, 12, 4, h, m, tzinfo=tz)
+    assert g.in_window('clockin.yml', at(8, 2))
+    assert g.in_window('clockin.yml', at(8, 47))
+    assert not g.in_window('clockin.yml', at(15, 12))
+    assert not g.in_window('clockin.yml', at(6, 0))
+    assert g.in_window('reports.yml', at(17, 47))
+    assert g.in_window('reports.yml', at(18, 33))
+    assert g.in_window('reports.yml', at(19, 45))     # 备份触发排队晚了也认
+    assert not g.in_window('reports.yml', at(15, 12))
+    assert not g.in_window('reports.yml', at(23, 0))
+    assert g.in_window('别的.yml', at(3, 0))        # 没配窗口的工作流不拦
+
+
+if __name__ == '__main__':
+    failed = 0
+    for name, fn in sorted(globals().items()):
+        if name.startswith('test_') and callable(fn):
+            try:
+                fn()
+                print(f'ok   {name}')
+            except AssertionError as e:
+                failed += 1
+                print(f'FAIL {name}: {e}')
+    print('全部通过' if not failed else f'{failed} 个失败')
+    sys.exit(1 if failed else 0)

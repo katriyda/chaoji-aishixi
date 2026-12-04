@@ -12,7 +12,7 @@ import time
 import urllib.parse
 from datetime import date as _date
 
-from . import config, content, forms
+from . import bjtime, config, content, forms
 from .session import http
 
 CP = '/internship'
@@ -220,7 +220,7 @@ def submit_one(jar, kind, day, commit=False, sub=None):
     for _ in range(12):
         time.sleep(5)
         if report_state(jar, kind, day).get('submitted'):
-            info.update(server='confirmed', checked_at=time.strftime('%H:%M:%S'),
+            info.update(server='confirmed', checked_at=bjtime.now().strftime('%H:%M:%S'),
                         msg=f'{NAMES[kind]}：✅ 服务端已确认')
             return info
     info.update(ok=False, server='unconfirmed', msg=f'{NAMES[kind]}：⚠️ 提交后 60 秒未查到，需人工确认')

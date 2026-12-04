@@ -17,6 +17,8 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formatdate
 
+from . import bjtime
+
 TITLES = {'clockin': '签到', 'reports': '报告', 'selfcheck': '自检', 'status': '状态'}
 STATE_WORDS = {'done': '已签到', 'already': '今天已经签过', 'dry': '干跑，没真提交',
                'failed': '提交了但服务端没记上'}
@@ -127,21 +129,42 @@ def _report_lines(it):
     return out
 
 
+def _run_time(rep):
+    """这趟实际开跑的时刻（北京时间）。主题用它：同一天会跑好几趟，得一眼分开。"""
+    at = bjtime.parse(rep.get('started_at'))
+    return (at or bjtime.now()).strftime('%Y-%m-%d %H:%M')
+
+
+def _outcome(rep, ok):
+    """主题里的一句话结论，替代原来复用的打卡时间。"""
+    if not ok:
+        return '失败'
+    if rep.get('cmd') == 'clockin':
+        return STATE_WORDS.get((rep.get('clockin') or {}).get('status')) or '成功'
+    if rep.get('cmd') != 'reports':
+        return '成功'
+    items = rep.get('reports') or []
+    fresh = [it.get('name') or it.get('kind') for it in items if not it.get('skipped')]
+    if fresh:
+        return '、'.join(fresh) + '已交'
+    return '已交过' if items else '无报告可交'
+
+
 def compose(rep, status='success'):
-    """把 cli.py 写下的运行报告揉成一封邮件（主题 + 纯文本正文）。"""
+    """把 cli.py 写下的运行报告揉成一封邮件（主题 + 纯文本正文）。
+
+    主题里的时间是这趟的运行时间，不是打卡时间：之前拿打卡时间当主题，一天几趟
+    全叫「08:02」，既分不出是哪一趟，也跟收信时间对不上。
+    """
     rep = rep or {}
     cmd = rep.get('cmd') or 'run'
     title = TITLES.get(cmd, cmd)
     ok = bool(rep.get('ok')) and status == 'success'
-    day = rep.get('date') or time.strftime('%Y-%m-%d')
+    day = rep.get('date') or bjtime.today()
     ci = rep.get('clockin') or {}
     # 打卡时间可能叫 sclockinTime（刚签的）也可能叫 time（已签过），报告那趟只在 clockin_today 里
     today = rep.get('clockin_today') or {}
-    at = ci.get('sclockinTime') or ci.get('time') or today.get('time') or ''
-    when = day
-    if at and ' ' in at:
-        when = f'{at.split()[0]} {at.split()[1][:5]}'      # 2026-12-04 08:03
-    subject = (f'[{title}] ✅ {when}' + ('' if at else ' 成功')) if ok else f'[{title}] ❌ {day} 失败'
+    subject = f'[{title}] {"✅" if ok else "❌"} {_run_time(rep)} {_outcome(rep, ok)}'
 
     L = [f'结果：{"成功" if ok else "失败"}（工作流结论：{status}）']
     if os.environ.get('GITHUB_WORKFLOW'):
@@ -151,7 +174,9 @@ def compose(rep, status='success'):
     if rep.get('session'):
         L.append(f'登录方式：{rep["session"]}')
     if rep.get('started_at') or rep.get('finished_at'):
-        L.append(f'时间：{rep.get("started_at") or "?"} → {rep.get("finished_at") or "?"}')
+        L.append('时间：{} → {}（北京时间 UTC+8）'.format(
+            bjtime.fmt(rep.get('started_at')) or '?',
+            bjtime.fmt(rep.get('finished_at')) or '?'))
 
     if ci:
         L += ['', '— 签到 —'] + _clockin_lines(ci)

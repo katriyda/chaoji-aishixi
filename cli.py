@@ -16,12 +16,12 @@ import time
 import traceback
 from pathlib import Path
 
-from cx import clockin, config, content, logsafe, notify, reports, state
+from cx import bjtime, clockin, config, content, logsafe, notify, reports, state
 from cx.session import Jar, alive, ensure_session
 
 
 def _today():
-    return time.strftime('%Y-%m-%d')
+    return bjtime.today()
 
 
 def jitter(max_seconds):
@@ -45,7 +45,7 @@ def cmd_status(jar):
 
 
 def _now():
-    return time.strftime('%Y-%m-%dT%H:%M:%S%z')
+    return bjtime.stamp()
 
 
 def write_report(rep):
