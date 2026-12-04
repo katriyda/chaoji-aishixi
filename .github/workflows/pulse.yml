@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: 守时派发
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -34,23 +34,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 守时闸门
         # GitHub 的 cron 会迟到几个小时（12-04 的报告就被拖到 15:12）；窗口外的 schedule 触发整趟跳过
         if: github.event_name == 'schedule'
         run: python3 tools/slot_guard.py
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
 
       - name: 缓存 chromium
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-${{ runner.os }}-${{ hashFiles('assets/browser_fill.mjs') }}
@@ -59,7 +59,7 @@ jobs:
         run: npx --yes playwright@1.49.1 install --with-deps chromium
 
       - name: 恢复登录态缓存
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .state
           key: cx-state2-${{ github.run_id }}
@@ -97,7 +97,7 @@ jobs:
 
       - name: 失败时开 issue
         if: failure()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const title = `[报告失败] ${new Date().toISOString().slice(0, 10)}`;
