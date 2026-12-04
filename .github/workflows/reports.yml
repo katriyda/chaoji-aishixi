@@ -69,7 +69,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 提交报告
-        if: env.CX_SLOT_OK != '0'
+        if: github.event_name != 'schedule' || env.CX_SLOT_OK == '1'
         env:
           CX_SESSION_B64: ${{ secrets.CX_SESSION_B64 }}
           CX_UNAME: ${{ secrets.CX_UNAME }}
@@ -109,7 +109,7 @@ jobs:
 
       - name: 邮件通知
         # 成功失败都发：邮件里有打卡时间、日报正文、页面回执和服务端回读，用来当凭证
-        if: always() && env.CX_SLOT_OK != '0'
+        if: always() && (github.event_name != 'schedule' || env.CX_SLOT_OK == '1')
         env:
           RUN_STATUS: ${{ job.status }}
           CX_MAIL_TO: ${{ secrets.CX_MAIL_TO }}
