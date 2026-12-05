@@ -8,6 +8,7 @@ on:
     branches: [master]
   workflow_dispatch:
   schedule:
+    # 心跳自己得天天活着（周日也要续命），周日的签到/报告由 tools/pulse.py 的 REST_WEEKDAYS 拦住
     - cron: '13 0 * * *'
 
 permissions:

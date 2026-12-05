@@ -237,6 +237,31 @@ def test_slot_guard_windows():
     assert g.in_window('别的.yml', at(3, 0))        # 没配窗口的工作流不拦
 
 
+def test_rest_day_sunday():
+    """单休：周日不签到、不交报告。"""
+    import importlib.util
+    from datetime import datetime, timezone, timedelta
+    tz = timezone(timedelta(hours=8))
+    sun = datetime(2026, 12, 6, 8, 2, tzinfo=tz)
+    sat = datetime(2026, 12, 5, 8, 2, tzinfo=tz)
+    mon = datetime(2026, 12, 7, 8, 2, tzinfo=tz)
+
+    spec = importlib.util.spec_from_file_location('slot_guard', ROOT / 'tools' / 'slot_guard.py')
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    assert g.is_rest_day(sun)
+    assert not g.is_rest_day(sat)
+    assert not g.is_rest_day(mon)
+    assert g.in_window('clockin.yml', sun)          # 时间窗内，但周日仍被拦
+
+    os.environ['GITHUB_REPOSITORY'] = 'x/y'
+    spec = importlib.util.spec_from_file_location('pulse', ROOT / 'tools' / 'pulse.py')
+    pulse = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pulse)
+    assert pulse.plan(sun.date()) == []
+    assert [w for _, w in pulse.plan(sat.date())] == ['clockin.yml', 'reports.yml']
+
+
 if __name__ == '__main__':
     failed = 0
     for name, fn in sorted(globals().items()):
