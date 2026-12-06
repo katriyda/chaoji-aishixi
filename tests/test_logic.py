@@ -44,8 +44,11 @@ def test_content_env_roundtrip():
     assert content.texts('week', '2') == ['we', 'wr']
 
 
-def test_catchup_window():
-    assert reports.day_to_ord('2026-12-06') - reports.day_to_ord('2026-12-03') == 3
+def test_weekly_deadline():
+    # 周期末是周日 → 周六交；其他日子就是周期末当天
+    assert reports.last_workday('2026-12-06') == '2026-12-05'
+    assert reports.last_workday('2026-12-31') == '2026-12-31'
+    assert reports.last_workday('2026-12-05') == '2026-12-05'
 
 
 def test_notify_compose_success():

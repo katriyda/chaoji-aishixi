@@ -10,7 +10,7 @@
 import json
 import time
 import urllib.parse
-from datetime import date as _date
+from datetime import date as _date, timedelta
 
 from . import bjtime, config, content, forms
 from .session import http
@@ -18,7 +18,6 @@ from .session import http
 CP = '/internship'
 TYPES = {'day': 2, 'week': 0, 'month': 1}
 NAMES = {'day': '日报', 'week': '周报', 'month': '月报', 'summary': '总结'}
-CATCHUP_DAYS = 3
 
 
 def ref():
@@ -73,7 +72,7 @@ def report_state(jar, kind, day):
 
 
 def due_kinds(jar, day):
-    """今天该交哪些。周报/月报：周期最后一天，或周期已结束但还在补交窗口内。"""
+    """今天该交哪些。周报/月报：周期最后一个工作日（单休，周日结束的周期在周六交）。"""
     kinds = []
     if not report_state(jar, 'day', day).get('submitted'):
         kinds.append('day')
@@ -82,10 +81,8 @@ def due_kinds(jar, day):
         if st.get('submitted') or not st.get('period'):
             continue
         end = st.get('end') or ''
-        if end == day:
+        if end and day == last_workday(end):
             kinds.append(kind)
-        elif end and 0 < (day_to_ord(day) - day_to_ord(end)) <= CATCHUP_DAYS:
-            kinds.append(kind)          # 周期已过但仍在补交窗口
     try:
         plan = data_of(jar, f'{CP}/dgsxpc/{config.PLAN}?realSxDay=1')
         if (plan.get('endtime') or '')[:10] <= day:
@@ -97,8 +94,10 @@ def due_kinds(jar, day):
     return kinds
 
 
-def day_to_ord(day):
-    return _date.fromisoformat(day).toordinal()
+def last_workday(day):
+    """周报/月报的截止日：周期末落在周日（单休）时，实际最后能交的完整工作日是周六。"""
+    d = _date.fromisoformat(day)
+    return (d - timedelta(days=1)).isoformat() if d.weekday() == 6 else day
 
 
 # ---------------------------------------------------------------- 表单
