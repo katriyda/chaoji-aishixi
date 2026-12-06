@@ -10,9 +10,8 @@
 import json
 import time
 import urllib.parse
-from datetime import date as _date, timedelta
 
-from . import bjtime, config, content, forms
+from . import bjtime, config, content, forms, workdays
 from .session import http
 
 CP = '/internship'
@@ -72,7 +71,9 @@ def report_state(jar, kind, day):
 
 
 def due_kinds(jar, day):
-    """今天该交哪些。周报/月报：周期最后一个工作日（单休，周日结束的周期在周六交）。"""
+    """今天该交哪些。周日和法定节假日不交；周报/月报在周期最后一个工作日交。"""
+    if workdays.is_rest(day):
+        return []
     kinds = []
     if not report_state(jar, 'day', day).get('submitted'):
         kinds.append('day')
@@ -81,7 +82,7 @@ def due_kinds(jar, day):
         if st.get('submitted') or not st.get('period'):
             continue
         end = st.get('end') or ''
-        if end and day == last_workday(end):
+        if end and day == workdays.last_workday(end):
             kinds.append(kind)
     try:
         plan = data_of(jar, f'{CP}/dgsxpc/{config.PLAN}?realSxDay=1')
@@ -92,12 +93,6 @@ def due_kinds(jar, day):
     except Exception:
         pass
     return kinds
-
-
-def last_workday(day):
-    """周报/月报的截止日：周期末落在周日（单休）时，实际最后能交的完整工作日是周六。"""
-    d = _date.fromisoformat(day)
-    return (d - timedelta(days=1)).isoformat() if d.weekday() == 6 else day
 
 
 # ---------------------------------------------------------------- 表单

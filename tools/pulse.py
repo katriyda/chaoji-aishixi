@@ -4,7 +4,7 @@
 平台的 schedule 事件经常延迟数小时甚至不触发，卡不住「每天 08:02 签到」这种时点。
 这里改用一个自己续命的长任务：每次运行先把下一次心跳挂到队列里，
 再在本窗口内按中国时间派发签到 / 报告，跑满预算后退出，排队的那次接上，链条不断。
-单休：周日不派发（REST_WEEKDAYS），周六晚上的心跳一路睡到周一 08:02。
+休息日：周日和法定节假日不派发（cx/workdays.py），心跳一路睡到下一个工作日。
 
 环境变量：
   GITHUB_REPOSITORY  owner/repo（Actions 自动注入）
@@ -16,10 +16,15 @@
 import json
 import os
 import random
+import sys
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from cx.workdays import is_rest  # noqa: E402
 
 CST = timezone(timedelta(hours=8))
 REPO = os.environ['GITHUB_REPOSITORY']
@@ -34,8 +39,6 @@ TARGETS = (
     ('reports.yml', 17, 47, 30 * 60),
 )
 GRACE = timedelta(minutes=90)
-# 单休：周日休息，整趟不派发。周六晚上的心跳会一路睡到周一 08:02
-REST_WEEKDAYS = frozenset({6})
 
 
 def now():
@@ -89,7 +92,7 @@ def slot_inputs(workflow):
 
 
 def plan(day):
-    if day.weekday() in REST_WEEKDAYS:
+    if is_rest(day):
         return []
     out = []
     for workflow, hh, mm, span in TARGETS:

@@ -1,12 +1,12 @@
 name: 签到（上午）
 
 # 上班时段自动签到。两个时点互为备份，脚本本身幂等（已签就直接退出）。
-# 单休：cron 只排周一~周六，周日整天不跑（slot_guard.py 再兜一层）。
+# cron 每天都排；是不是工作日由 cx/workdays.py 判定（周日、法定节假日跳过，补班日照跑）。
 # 时间带随机抖动：--jitter-max 让实际执行在 cron 之后 0~N 秒内随机开始。
 on:
   schedule:
-    - cron: '2 0 * * 1-6'    # 08:02 (Asia/Shanghai) 主触发，周一~周六（周日单休）
-    - cron: '47 0 * * 1-6'   # 08:47 备份触发
+    - cron: '2 0 * * *'    # 08:02 (Asia/Shanghai) 主触发，工作日才真跑
+    - cron: '47 0 * * *'   # 08:47 备份触发
   workflow_dispatch:
     inputs:
       mode:

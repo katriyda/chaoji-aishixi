@@ -6,11 +6,15 @@ GitHub 的 cron 很不靠谱：12-04 那天 17:47 的报告任务被拖到 15:12
 不签到、不交报告，也不发邮件，通知只代表"真在这个点跑了"。
 
 心跳派发的是 workflow_dispatch，不经过这道闸门（它本来就在守时）。
-周日单休：整趟不跑，cron 里虽然已经排掉了周日，但迟到的 schedule 撞到周日也要拦住。
+休息日（周日和法定节假日）：整趟不跑，cron 里虽然已经排掉了周日，但迟到的 schedule 撞上休息日也要拦住。
 """
 import os
 import sys
 from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from cx.workdays import is_rest, rest_reason  # noqa: E402
 
 CST = timezone(timedelta(hours=8))
 
@@ -19,7 +23,6 @@ WINDOWS = {
     'clockin.yml': (time(7, 55), time(10, 30)),     # 08:02 主、08:47 备份
     'reports.yml': (time(17, 40), time(20, 0)),     # 17:47 主、18:33 备份
 }
-REST_WEEKDAYS = frozenset({6})                      # 单休：周日休息
 
 
 def workflow_file():
@@ -33,14 +36,14 @@ def in_window(name, at):
 
 
 def is_rest_day(at):
-    return at.weekday() in REST_WEEKDAYS
+    return is_rest(at.date())
 
 
 def main():
     at = datetime.now(CST)
     name = workflow_file()
     if is_rest_day(at):
-        ok, reason = False, '周日单休，这趟跳过'
+        ok, reason = False, f'{rest_reason(at.date())}，这趟跳过'
     elif in_window(name, at):
         ok, reason = True, '在窗口内，照常跑'
     else:

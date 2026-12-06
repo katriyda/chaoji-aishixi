@@ -13,7 +13,7 @@ os.environ.setdefault('CX_PLAN', '1')
 os.environ.setdefault('CX_PUID', '2')
 os.environ.setdefault('CX_PLAN_USER', '3')
 
-from cx import config, content, reports  # noqa: E402
+from cx import config, content, reports, workdays  # noqa: E402
 
 
 def test_precast_has_teacher_and_batch():
@@ -46,9 +46,26 @@ def test_content_env_roundtrip():
 
 def test_weekly_deadline():
     # 周期末是周日 → 周六交；其他日子就是周期末当天
-    assert reports.last_workday('2026-12-06') == '2026-12-05'
-    assert reports.last_workday('2026-12-31') == '2026-12-31'
-    assert reports.last_workday('2026-12-05') == '2026-12-05'
+    assert workdays.last_workday('2026-12-06') == '2026-12-05'
+    assert workdays.last_workday('2026-12-31') == '2026-12-31'
+    assert workdays.last_workday('2026-12-05') == '2026-12-05'
+    # 春节连休 2/5~2/13：周期末 2/7 是假期，往前推到 2/4（周四）
+    assert workdays.last_workday('2027-02-07') == '2027-02-04'
+    # 劳动节 5/1~5/5：周期末 5/2 是假期，推到 4/30（周五）
+    assert workdays.last_workday('2027-05-02') == '2027-04-30'
+    assert workdays.last_workday('2027-02-14') == '2027-02-14'   # 补班周日
+
+
+def test_rest_days():
+    assert workdays.is_rest('2026-12-06')          # 周日
+    assert not workdays.is_rest('2026-12-05')      # 周六上班
+    assert workdays.is_rest('2027-01-01')          # 元旦
+    assert workdays.is_rest('2027-02-09')          # 春节
+    assert workdays.is_rest('2027-04-05')          # 清明
+    assert workdays.is_rest('2027-05-04')          # 劳动节
+    assert workdays.is_rest('2027-01-31')          # 节前补班的周日仍按单休休息
+    assert not workdays.is_rest('2027-02-14')      # 节后补班的周日算工作日
+    assert not workdays.is_rest('2027-05-08')      # 调休上班的周六本来就是工作日
 
 
 def test_notify_compose_success():
