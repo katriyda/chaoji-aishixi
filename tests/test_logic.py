@@ -132,6 +132,49 @@ def test_submit_one_returns_evidence():
     assert info['http'] == 200 and info['toast'] == '提交成功'
 
 
+def test_fill_failure_retries_with_increasing_delays():
+    from cx import content as C, forms as F, reports as R
+    saved = (R.report_state, R.apply_url, R.plan_context, R.build_precast, C.texts, F.fill, R.time.sleep, R.RETRY_DELAYS)
+    seen = {'fill': 0, 'state': 0}
+    waits = []
+
+    def fill(*a, **k):
+        seen['fill'] += 1
+        if seen['fill'] < 3:
+            return {'ok': False, 'diag': {'stage': 'form-load', 'eds': 0}}
+        return {'ok': True, 'httpStatus': 200, 'toast': '提交成功'}
+
+    F.fill = fill
+    R.time.sleep = lambda s: waits.append(s)
+    R.RETRY_DELAYS = (60, 180, 300)
+    R.apply_url = lambda *a, **k: {'url': 'http://x/form', 'data': {}, 'pre': None}
+    R.plan_context = lambda jar: ({}, {})
+    R.build_precast = lambda *a: {'data': []}
+    C.texts = lambda kind, seed: ['收获', '工作']
+    R.report_state = lambda jar, kind, day: (seen.__setitem__('state', seen['state'] + 1),
+                                               {'submitted': seen['state'] > 1})[1]
+    try:
+        info = R.submit_one(None, 'day', '2026-12-25', commit=True)
+    finally:
+        (R.report_state, R.apply_url, R.plan_context, R.build_precast, C.texts, F.fill, R.time.sleep, R.RETRY_DELAYS) = saved
+    assert seen['fill'] == 3 and waits[:2] == [60, 180]
+    assert info['ok'] and len(info['attempts']) == 3 and not info['attempts'][0]['ok']
+
+
+def test_fill_failure_gives_up_after_three_retries():
+    import cli
+    from cx import reports as R
+    assert R.RETRY_DELAYS == (60, 180, 300)
+    line = cli._attempt_lines({'attempts': [
+        {'attempt': 1, 'ok': False, 'wait': 60, 'diag': {'stage': 'form-load', 'eds': 0}},
+        {'attempt': 2, 'ok': False, 'wait': 180, 'diag': {'stage': 'form-load', 'eds': 0}},
+        {'attempt': 3, 'ok': False, 'wait': 300, 'diag': {'stage': 'form-load', 'eds': 0}},
+        {'attempt': 4, 'ok': False, 'diag': {'stage': 'form-load', 'eds': 0}},
+    ]})
+    assert len(line) == 4 and '等待 60s' in line[0] and '等待 300s' in line[2] and '等待' not in line[3]
+    assert 'form-load' in line[3] and 'eds' not in line[3]
+
+
 def test_notify_send_builds_message():
     """不发真信：把 SMTP_SSL 换掉，检查收件人、主题编码和正文。"""
     import smtplib

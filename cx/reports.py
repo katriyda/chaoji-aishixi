@@ -17,6 +17,7 @@ from .session import http
 CP = '/internship'
 TYPES = {'day': 2, 'week': 0, 'month': 1}
 NAMES = {'day': '日报', 'week': '周报', 'month': '月报', 'summary': '总结'}
+RETRY_DELAYS = (60, 180, 300)   # 最多三次重试，间隔逐次增加
 
 
 def ref():
@@ -199,12 +200,27 @@ def submit_one(jar, kind, day, commit=False, sub=None):
     texts = content.texts(kind, seed)
     info['texts'] = texts
     mode = 'commit' if commit else 'dry'
-    res = forms.fill(url, texts, jar, mode=mode)
-    info.update(http=res.get('httpStatus'), toast=res.get('toast'))
-    if not res.get('ok'):
-        info.update(ok=False, diag=res.get('diag'),
+    attempts = []
+    delays = RETRY_DELAYS
+    for n in range(len(delays) + 1):
+        try:
+            res = forms.fill(url, texts, jar, mode=mode)
+        except Exception as e:
+            res = {'ok': False, 'error': f'{type(e).__name__}: {e}',
+                   'diag': {'stage': 'browser-error', 'eds': 0, 'text_len': 0, 'path': '', 'docs': []}}
+        info.update(http=res.get('httpStatus'), toast=res.get('toast'))
+        item = {'attempt': n + 1, 'ok': bool(res.get('ok')), 'diag': res.get('diag')}
+        attempts.append(item)
+        if res.get('ok'):
+            break
+        if n < len(delays):
+            item['wait'] = delays[n]
+            time.sleep(delays[n])
+            continue
+        info.update(ok=False, diag=res.get('diag'), attempts=attempts,
                     msg=f'{NAMES[kind]}：失败 {json.dumps(res, ensure_ascii=False)[:300]}')
         return info
+    info['attempts'] = attempts
     if mode == 'dry':
         keys = []
         if res.get('payload'):

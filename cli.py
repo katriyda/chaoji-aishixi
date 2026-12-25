@@ -74,6 +74,18 @@ def _log_line(r):
     return line + _diag_suffix(r)
 
 
+def _attempt_lines(r):
+    out = []
+    for a in r.get('attempts') or []:
+        if a.get('ok'):
+            continue
+        line = f'↻ 第 {a.get("attempt")} 次失败' + _diag_suffix({'diag': a.get('diag')})
+        if a.get('wait'):
+            line += f'，等待 {a["wait"]}s 后重试'
+        out.append(line)
+    return out
+
+
 def _diag_suffix(r):
     d = r.get('diag') or {}
     if not d:
@@ -132,6 +144,8 @@ def _run(jar, args, day, rep):
     results = reports.run(jar, day, kinds, commit=args.commit)
     state.save()
     for r in results:
+        for line in _attempt_lines(r):
+            print(line)
         print(_log_line(r))
     rep.update(reports=results, ok=all(r['ok'] for r in results),
                clockin_today=_clockin_today(jar, day))
