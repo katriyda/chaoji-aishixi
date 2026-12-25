@@ -191,6 +191,17 @@ def test_log_line_keeps_detail_out_of_log():
     assert '正文' not in line and '很多事' not in line
 
 
+def test_failure_diag_stays_public_safe():
+    import cli
+    line = cli._log_line({'kind': 'day', 'name': '日报', 'ok': False,
+                          'diag': {'stage': 'form-load', 'eds': 0, 'text_len': 500,
+                                   'login': True, 'verify': False, 'error': False, 'approval': False,
+                                   'path': 'http://sx.chaoxing.com/passport/login?name=张三',
+                                   'docs': [{'status': 302, 'path': '/x'}, {'status': 200, 'path': '/y'}]}})
+    assert '阶段 form-load' in line and '特征 login' in line and '302,200' in line
+    assert '张三' not in line and 'name=' not in line
+
+
 def test_logsafe_keeps_session_status():
     from cx import logsafe
     out = logsafe.dumps({'session': 'alive', 'password': 'hunter2'})

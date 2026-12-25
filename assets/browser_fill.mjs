@@ -31,8 +31,8 @@ const chrome = spawn(process.env.CX_CHROME || 'chromium', [
   '--disable-features=Translate', 'about:blank',
 ], { stdio: 'ignore' });
 
-function fail(reason) {
-  console.log(JSON.stringify({ ok: false, error: reason }));
+function fail(reason, diag = null) {
+  console.log(JSON.stringify({ ok: false, error: reason, diag }));
   try { chrome.kill('SIGKILL'); } catch { /* gone */ }
   process.exit(0);
 }
@@ -41,12 +41,13 @@ let ver = null;
 for (let i = 0; i < 100 && !ver; i++) {
   try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(150); }
 }
-if (!ver) fail('chromium 未启动');
+if (!ver) fail('chromium 未启动', { stage: 'chromium-start' });
 
 const ws = new WebSocket(ver.webSocketDebuggerUrl);
 let id = 0;
 const pending = new Map();
 const responses = [];
+const docs = [];
 ws.addEventListener('message', (e) => {
   const m = JSON.parse(e.data);
   if (m.id && pending.has(m.id)) {
@@ -54,6 +55,10 @@ ws.addEventListener('message', (e) => {
     m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result);
   } else if (m.method === 'Network.responseReceived' && m.params.response.url.includes('user/save')) {
     responses.push(m.params.response.status);
+  } else if (m.method === 'Network.responseReceived' && m.params.type === 'Document') {
+    let path = '';
+    try { path = new URL(m.params.response.url).pathname; } catch { /* opaque */ }
+    docs.push({ status: m.params.response.status, path });
   }
 });
 await new Promise((r) => ws.addEventListener('open', r, { once: true }));
@@ -86,11 +91,29 @@ async function waitForm(rounds) {
     await sleep(500);
     last = await ev(`(() => {
       const eds = document.querySelectorAll('[contenteditable="true"]').length;
-      return { eds, text: (document.body.innerText || '').slice(0, 40) };
+      return { eds, text: (document.body.innerText || '').slice(0, 500) };
     })()`);
     if (last && last.eds >= 1 && /审批/.test(String(last.text || ''))) return last;
   }
   return last;
+}
+
+// 公开日志只打骨架：数字/布尔，不进页面原文（原文只在邮件里）。
+async function pageDiag(stage, state) {
+  const text = String((state && state.text) || '');
+  let path = '';
+  try { path = String(await ev('String(location.href)')).split('?')[0]; } catch { /* gone */ }
+  return {
+    stage,
+    eds: Number(state && state.eds) || 0,
+    text_len: text.length,
+    login: /登录|密码|/.test(text),
+    verify: /验证|滑块|安全/.test(text),
+    error: /错误|异常|失败|繁忙|维护|超时/.test(text),
+    approval: /审批/.test(text),
+    path,
+    docs: docs.slice(-4),
+  };
 }
 
 // 表单是脚本二次渲染的，CI 上偶尔要等很久；超时后整页重载一次再等一轮。
@@ -99,7 +122,7 @@ if (!ready || ready.eds < 1) {
   await s('Page.reload', {});
   ready = await waitForm(120);
 }
-if (!ready || ready.eds < 1) fail(`表单没加载出来: ${JSON.stringify(ready)}`);
+if (!ready || ready.eds < 1) fail(`表单没加载出来: ${JSON.stringify(ready)}`, await pageDiag('form-load', ready));
 
 const htmlTexts = job.texts.map((t) => {
   const paras = String(t).split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
@@ -153,7 +176,7 @@ const clicked = await ev(`(() => {
   cands[cands.length - 1].click();
   return true;
 })()`);
-if (!clicked) fail('找不到提交按钮');
+if (!clicked) fail('找不到提交按钮', await pageDiag('submit-button', ready));
 
 if (mode === 'dry') {
   for (let i = 0; i < 60 && !captured; i++) {

@@ -202,7 +202,8 @@ def submit_one(jar, kind, day, commit=False, sub=None):
     res = forms.fill(url, texts, jar, mode=mode)
     info.update(http=res.get('httpStatus'), toast=res.get('toast'))
     if not res.get('ok'):
-        info.update(ok=False, msg=f'{NAMES[kind]}：失败 {json.dumps(res, ensure_ascii=False)[:300]}')
+        info.update(ok=False, diag=res.get('diag'),
+                    msg=f'{NAMES[kind]}：失败 {json.dumps(res, ensure_ascii=False)[:300]}')
         return info
     if mode == 'dry':
         keys = []

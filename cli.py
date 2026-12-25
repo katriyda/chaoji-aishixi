@@ -70,7 +70,19 @@ def _log_line(r):
         state = '提交后回读未确认，需人工看一眼'
     else:
         state = '失败，详情见邮件'
-    return f'{"✅" if r["ok"] else "❌"} {r.get("name") or r.get("kind")}：{state}'
+    line = f'{"✅" if r["ok"] else "❌"} {r.get("name") or r.get("kind")}：{state}'
+    return line + _diag_suffix(r)
+
+
+def _diag_suffix(r):
+    d = r.get('diag') or {}
+    if not d:
+        return ''
+    flags = [k for k in ('login', 'verify', 'error', 'approval') if d.get(k)]
+    docs = ','.join(str(x.get('status')) for x in (d.get('docs') or []) if isinstance(x, dict))
+    path = logsafe.text(d.get('path') or '')
+    return (f'（阶段 {d.get("stage")}，编辑器 {d.get("eds")}，页面字符 {d.get("text_len")}，'
+            f'特征 {"/".join(flags) or "无"}，路径 {path or "无"}，文档HTTP {docs or "无"}）')
 
 
 def _clockin_today(jar, day):
